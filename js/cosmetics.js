@@ -463,6 +463,63 @@ export const BADGES = [
   },
 ];
 
+// Bubble trails: what rises behind your fish as it sinks. Each has a few shapes the trail cycles
+// through. Snowflakes are Christmas only.
+export const BUBBLES = [
+  {
+    id: 'rainbow', name: 'Rainbow Bubbles', rarity: 'rare',
+    shapes: [['.BB.', 'B.wB', 'B..B', '.BB.']],
+    tints: ['#ff5a63', '#ff9a3c', '#ffd84d', '#5fd36a', '#4fb6ff', '#b98aff'],
+  },
+  {
+    id: 'hearts', name: 'Hearts', rarity: 'schooler',
+    shapes: [['.B.B.', 'BBBBB', '.BBB.', '..B..'], ['B.B', 'BBB', '.B.']],
+    tints: ['#ff7fb2', '#ff5a8a'],
+  },
+  {
+    id: 'stars', name: 'Stars', rarity: 'schooler',
+    shapes: [['..B..', 'BBBBB', '.BBB.', '.B.B.'], ['.B.', 'BBB', '.B.']],
+    tints: ['#ffd84d', '#fff1a0'],
+  },
+  {
+    id: 'snowflakes', name: 'Snowflakes', rarity: 'schooler', season: 'christmas',
+    shapes: [['..B..', 'B.B.B', '.BBB.', 'B.B.B', '..B..'], ['.B.', 'BBB', '.B.']],
+    tints: ['#ffffff', '#cfefff'],
+  },
+];
+
+// The goldfish with a trail of bubbles rising behind it.
+export function bubbleTrail(bubbleId) {
+  const trail = BUBBLES.find((item) => item.id === bubbleId);
+  const fish = dressedFish(null, null);
+  const canvas = document.createElement('canvas');
+  canvas.width = fish.width;
+  canvas.height = fish.height + 14;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(fish, 0, 14);
+  // Fixed spots that drift up and back from the fish's mouth.
+  const spots = [[25, 15], [21, 10], [24, 5], [18, 3], [13, 8], [9, 1]];
+  spots.forEach(([x, y], i) => {
+    const shape = trail.shapes[i % trail.shapes.length];
+    ctx.fillStyle = trail.tints[i % trail.tints.length];
+    shape.forEach((row, dy) => [...row].forEach((ch, dx) => {
+      if (ch === 'B') ctx.fillRect(x + dx, y + dy, 1, 1);
+    }));
+    if (shape[1]?.includes('w')) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x + shape[1].indexOf('w'), y + 1, 1, 1);
+    }
+  });
+  return canvas;
+}
+
+// Name colors for the leaderboard. Each is a CSS style for the player's name.
+export const NAME_COLORS = [
+  { id: 'gold', name: 'Gold Name', rarity: 'fihllion', css: 'color:#ffc94d;text-shadow:0 0 6px rgba(255,201,77,.55),0 2px 0 #7a4a05' },
+  { id: 'ocean', name: 'Ocean Blue Name', rarity: 'rare', css: 'color:#62d2f7;text-shadow:0 2px 0 #0d3a5c' },
+  { id: 'rainbow', name: 'Rainbow Name', rarity: 'deep', css: 'background:linear-gradient(90deg,#ff5a63,#ff9a3c,#ffd84d,#5fd36a,#4fb6ff,#b98aff);-webkit-background-clip:text;background-clip:text;color:transparent' },
+];
+
 // A canvas for any small sprite in this file: a buddy or a badge.
 export function spriteCanvas(item) {
   const canvas = document.createElement('canvas');

@@ -95,6 +95,18 @@ canvas { image-rendering: pixelated; display: block; }
   </section>
 
   <section style="display:grid; gap:12px">
+    <h2>Bubble trails</h2>
+    <p>What rises behind your fish as it sinks.</p>
+    <div class="grid" id="bubbleGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Name colors</h2>
+    <p>How your name shows on the leaderboard. "SamR" is a made-up name.</p>
+    <div class="grid" id="nameGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
     <h2>Earn-only badges</h2>
     <p>Never sold. They show on the player card.</p>
     <div class="grid" id="badgeGrid"></div>
@@ -108,7 +120,18 @@ canvas { image-rendering: pixelated; display: block; }
 </div>
 
 <script type="module">
-import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, RARITY, dressedFish, anchorCanvas, spriteCanvas } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail } from '../js/cosmetics.js';
+
+// A leaderboard row with the name in a name color.
+function nameRow(style) {
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:12px 10px;width:100%;font:26px/1 "Jersey 25",monospace';
+  row.innerHTML = '<span style="color:#a4c2d0">1</span><span class="who"></span><span style="color:#fff1d0">520</span>';
+  const who = row.querySelector('.who');
+  who.textContent = 'SamR';
+  who.style.cssText = style;
+  return row;
+}
 
 // The goldfish with a buddy swimming just below and behind it.
 function withBuddy(buddy) {
@@ -171,6 +194,12 @@ function card(title, rarity, season, canvas, earn) {
 for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null), skin.earn));
 for (const buddy of BUDDIES) document.getElementById('buddyGrid').appendChild(card(buddy.name, buddy.rarity, buddy.season, withBuddy(buddy)));
 for (const badge of BADGES) document.getElementById('badgeGrid').appendChild(card(badge.name, 'earn', badge.season, badgeTile(badge), badge.earn));
+for (const trail of BUBBLES) document.getElementById('bubbleGrid').appendChild(card(trail.name, trail.rarity, trail.season, bubbleTrail(trail.id)));
+for (const color of NAME_COLORS) {
+  const c = card(color.name, color.rarity, color.season, document.createElement('canvas'));
+  c.querySelector('.sea').replaceChildren(nameRow(color.css));
+  document.getElementById('nameGrid').appendChild(c);
+}
 for (const hat of HATS) document.getElementById('hatGrid').appendChild(card(hat.name, hat.rarity, hat.season, dressedFish(null, hat.id)));
 for (const face of FACES) document.getElementById('faceGrid').appendChild(card(face.name, face.rarity, face.season, dressedFish(null, null, face.id)));
 for (const anchor of ANCHORS) document.getElementById('anchorGrid').appendChild(card(anchor.name, anchor.rarity, anchor.season, onRope(anchor.id)));
