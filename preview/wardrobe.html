@@ -69,6 +69,7 @@ canvas { image-rendering: pixelated; display: block; }
     <div class="pickers">
       <div><span class="label">Skin</span><div class="chips" id="skinChips" role="group" aria-label="Skin"></div></div>
       <div><span class="label">Hat</span><div class="chips" id="hatChips" role="group" aria-label="Hat"></div></div>
+      <div><span class="label">Face</span><div class="chips" id="faceChips" role="group" aria-label="Face stuff"></div></div>
     </div>
   </section>
 
@@ -81,12 +82,37 @@ canvas { image-rendering: pixelated; display: block; }
     <h2>Hats</h2>
     <div class="grid" id="hatGrid"></div>
   </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Face stuff</h2>
+    <div class="grid" id="faceGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Anchors</h2>
+    <p>What drags your answer down every round, shown on its rope.</p>
+    <div class="grid" id="anchorGrid"></div>
+  </section>
 </div>
 
 <script type="module">
-import { SKINS, HATS, RARITY, dressedFish } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, RARITY, dressedFish, anchorCanvas } from '../js/cosmetics.js';
 
-const choice = { skin: null, hat: 'santa' };
+const choice = { skin: null, hat: 'santa', face: null };
+
+// An anchor hanging from a rope, the way it shows during a dive.
+function onRope(anchorId) {
+  const art = anchorCanvas(anchorId);
+  const canvas = document.createElement('canvas');
+  canvas.width = 30;
+  canvas.height = art.height + 6;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#c9b48a';
+  const ropeX = Math.floor((canvas.width - art.width) / 2) + 8;
+  ctx.fillRect(ropeX, 0, 1, 7);
+  ctx.drawImage(art, Math.floor((canvas.width - art.width) / 2), 6);
+  return canvas;
+}
 
 function card(title, rarity, season, canvas) {
   const el = document.createElement('div');
@@ -107,9 +133,11 @@ function card(title, rarity, season, canvas) {
 
 for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null)));
 for (const hat of HATS) document.getElementById('hatGrid').appendChild(card(hat.name, hat.rarity, hat.season, dressedFish(null, hat.id)));
+for (const face of FACES) document.getElementById('faceGrid').appendChild(card(face.name, face.rarity, face.season, dressedFish(null, null, face.id)));
+for (const anchor of ANCHORS) document.getElementById('anchorGrid').appendChild(card(anchor.name, anchor.rarity, anchor.season, onRope(anchor.id)));
 
 function chips(container, items, key) {
-  const all = [{ id: null, name: key === 'skin' ? 'Goldfish' : 'No hat' }, ...items];
+  const all = [{ id: null, name: { skin: 'Goldfish', hat: 'No hat', face: 'Nothing' }[key] }, ...items];
   for (const item of all) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -126,16 +154,19 @@ function chips(container, items, key) {
 }
 chips(document.getElementById('skinChips'), SKINS, 'skin');
 chips(document.getElementById('hatChips'), HATS, 'hat');
+chips(document.getElementById('faceChips'), FACES, 'face');
 
 function drawStage() {
-  const source = dressedFish(choice.skin, choice.hat);
+  const source = dressedFish(choice.skin, choice.hat, choice.face);
   const stage = document.getElementById('stage');
   stage.width = source.width;
   stage.height = source.height;
   stage.getContext('2d').drawImage(source, 0, 0);
   const skin = SKINS.find((s) => s.id === choice.skin)?.name || 'Goldfish';
   const hat = HATS.find((h) => h.id === choice.hat)?.name;
-  document.getElementById('stageName').textContent = hat ? `${skin} in a ${hat}` : skin;
+  const face = FACES.find((f) => f.id === choice.face)?.name;
+  const extras = [hat && `a ${hat}`, face].filter(Boolean);
+  document.getElementById('stageName').textContent = extras.length ? `${skin} with ${extras.join(' and ')}` : skin;
 }
 drawStage();
 </script>
