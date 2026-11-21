@@ -299,6 +299,8 @@ function paint(rows, palette) {
 }
 
 export const goldfish = () => paint(GOLDFISH, FISH);
+// The goldfish's own colours, for shop skins that recolour it (cosmetics.js).
+export const FISH_COLOURS = FISH;
 export const anchor = () => paint(ANCHOR.rows, ANCHOR.palette);
 export const silhouette = (name, color) => paint(SILHOUETTES[name], { ...LIT, '#': color });
 export const icon = (name) => paint(ICONS[name].rows, ICONS[name].palette);
