@@ -95,6 +95,12 @@ canvas { image-rendering: pixelated; display: block; }
   </section>
 
   <section style="display:grid; gap:12px">
+    <h2>Bowl decorations</h2>
+    <p>Swaps for the plastic castle in your bowl. The first card is today's castle.</p>
+    <div class="grid" id="decorGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
     <h2>Answer boards</h2>
     <p>The sign your answer hangs on, tied to the anchor.</p>
     <div class="grid" id="boardGrid"></div>
@@ -126,7 +132,7 @@ canvas { image-rendering: pixelated; display: block; }
 </div>
 
 <script type="module">
-import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, BOARDS, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail, drawBoard } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, BOARDS, DECOR, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail, drawBoard, bowlScene } from '../js/cosmetics.js';
 
 // An answer board on its rope above the plain anchor, at the size it shows in the game.
 function boardScene(boardId) {
@@ -218,6 +224,11 @@ function card(title, rarity, season, canvas, earn) {
 for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null), skin.earn));
 for (const buddy of BUDDIES) document.getElementById('buddyGrid').appendChild(card(buddy.name, buddy.rarity, buddy.season, withBuddy(buddy)));
 for (const badge of BADGES) document.getElementById('badgeGrid').appendChild(card(badge.name, 'earn', badge.season, badgeTile(badge), badge.earn));
+{
+  const castle = card('Plastic Castle', 'default', null, bowlScene(null), 'What every bowl has now');
+  document.getElementById('decorGrid').appendChild(castle);
+  for (const decor of DECOR) document.getElementById('decorGrid').appendChild(card(decor.name, decor.rarity, decor.season, bowlScene(decor.id)));
+}
 // The boards' text is drawn on a canvas, so wait for the game's font first.
 await document.fonts.load('38px "Jersey 25"').catch(() => {});
 for (const board of BOARDS) document.getElementById('boardGrid').appendChild(card(board.name, board.rarity, board.season, boardScene(board.id)));
