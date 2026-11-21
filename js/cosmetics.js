@@ -15,6 +15,7 @@ export const RARITY = {
   deep: { name: 'Deep Cut', price: 750, colour: '#ff8a5c' },
   fihllion: { name: 'One in a Fihllion', price: 1200, colour: '#ffd24d' },
   free: { name: 'Free gift', price: 0, colour: '#ff7fb2' },
+  earn: { name: 'Earn only', price: 0, colour: '#ff7fb2' },
 };
 
 // A steady pseudo-random number in [0, 1) for a pixel, so patterns look the same every time.
@@ -109,6 +110,19 @@ export const SKINS = [
       if (v < 0.5) return '#6b7a3a';
       if (v < 0.68) return '#8a7a4a';
       return '#55663a';
+    },
+  },
+  {
+    id: 'goldenscales', name: 'Golden Scales', rarity: 'earn', earn: 'Find a One in a Fihllion answer',
+    colours: { K: '#5a3604', O: '#f2b220', D: '#c98a0e', L: '#ffe27a', Y: '#fff1b0', T: '#e8a218', t: '#ffd75a' },
+    // Rows of little scale arcs that catch the light, so it reads differently from the Golden skin.
+    pattern(x, y, ch) {
+      if (!BODY.has(ch)) return null;
+      const row = Math.floor(y / 2);
+      const across = (x + (row % 2) * 2) % 4;
+      if (y % 2 === 0 && across === 1) return '#fff6c8';
+      if (y % 2 === 1 && (across === 0 || across === 2)) return '#a9700a';
+      return null;
     },
   },
   {
@@ -304,7 +318,7 @@ export const FACES = [
       '....FgggggF',
       '....FFFFFFF',
     ],
-    colours: { Y: '#ffd84d', F: '#ff8a1e', S: '#1e1e2a', g: 'rgba(200,240,255,.7)' },
+    colours: { Y: '#ffd84d', F: '#2f6fe0', S: '#1e1e2a', g: 'rgba(200,240,255,.7)' },
   },
 ];
 
@@ -380,6 +394,88 @@ export const ANCHORS = [
     colours: { K: '#2a1a0e', B: '#6b4423', w: '#d8c8a8', S: '#3a2a1a', L: '#c9b48a', p: '#8a5a33', g: '#3cba62' },
   },
 ];
+
+// Buddies swim next to your fish. Their own little sprites, a bit smaller than the goldfish.
+export const BUDDIES = [
+  {
+    id: 'snail', name: 'Snail', rarity: 'schooler',
+    rows: [
+      '.....SSSS.....',
+      '....SssssS..E.',
+      '...SsSSSSsS.bE',
+      '...SsSssSsS.b.',
+      '...SsSsSsSS.b.',
+      '...SsSSsSS.bbb',
+      '....SSSSSbbbbb',
+      '.bbbbbbbbbbbb.',
+    ],
+    colours: { S: '#7a3e1a', s: '#e0973f', b: '#c9d68a', E: '#1e1e2a' },
+  },
+  {
+    id: 'shrimp', name: 'Shrimp', rarity: 'schooler',
+    rows: [
+      '..........AA..',
+      '....PPPPP...A.',
+      '..PPpPpPPPP.E.',
+      '.PPpPpPpPPPPP.',
+      'TPPPPPPPPPPP..',
+      'TT.l.l.l.l....',
+    ],
+    colours: { P: '#ff7f6e', p: '#ffb3a6', T: '#e85a4a', l: '#e85a4a', A: '#ffb3a6', E: '#1e1e2a' },
+  },
+  {
+    id: 'seahorse', name: 'Seahorse', rarity: 'rare',
+    rows: [
+      '...HH...',
+      '..HHHH..',
+      '..HEhHHH',
+      '..HHH...',
+      '.fHHH...',
+      'fHhHH...',
+      'fHhHHH..',
+      '.HhHH...',
+      '..HHH...',
+      '...HH...',
+      '..HH....',
+      '.HH.H...',
+      '..HHH...',
+    ],
+    colours: { H: '#ffb84d', h: '#ffe08a', E: '#1e1e2a', f: '#ff8a5c' },
+  },
+];
+
+// Earn-only badges, shown on the player card. Never sold.
+export const BADGES = [
+  {
+    id: 'founder', name: 'Founder', earn: 'One of the first 10 people to play ranked',
+    rows: ['RR.....BB', '.RR...BB.', '..RR.BB..', '...KKK...', '..KYYYK..', '.KYYyYYK.', '.KYyyyYK.', '.KYYyYYK.', '..KYYYK..', '...KKK...'],
+    colours: { R: '#e0303a', B: '#3d7be0', K: '#7a4a05', Y: '#ffcf3a', y: '#fff1a0' },
+  },
+  {
+    id: 'snowflake', name: 'Snowflake', earn: 'Play every December Daily', season: 'christmas',
+    rows: ['....W....', '.W..W..W.', '..W.W.W..', '...WWW...', 'WWWWBWWWW', '...WWW...', '..W.W.W..', '.W..W..W.', '....W....'],
+    colours: { W: '#dff6ff', B: '#7fe7dc' },
+  },
+  {
+    id: 'crown', name: 'Crown Trim', earn: 'Finish #1 on a daily leaderboard',
+    rows: ['Y...Y...Y', 'YY.YYY.YY', 'YYYYRYYYY', 'YYYYYYYYY', 'yyyyyyyyy'],
+    colours: { Y: '#ffc94d', y: '#d98a12', R: '#ff5a6e' },
+  },
+];
+
+// A canvas for any small sprite in this file: a buddy or a badge.
+export function spriteCanvas(item) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(...item.rows.map((row) => row.length));
+  canvas.height = item.rows.length;
+  const ctx = canvas.getContext('2d');
+  item.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.' || !item.colours[ch]) return;
+    ctx.fillStyle = item.colours[ch];
+    ctx.fillRect(x, y, 1, 1);
+  }));
+  return canvas;
+}
 
 // Draws a face item on a goldfish whose top-left is at (left, top).
 export function paintFace(ctx, faceId, left = 0, top = 0) {

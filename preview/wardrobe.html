@@ -89,6 +89,18 @@ canvas { image-rendering: pixelated; display: block; }
   </section>
 
   <section style="display:grid; gap:12px">
+    <h2>Buddies</h2>
+    <p>A little friend that swims along with your fish.</p>
+    <div class="grid" id="buddyGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Earn-only badges</h2>
+    <p>Never sold. They show on the player card.</p>
+    <div class="grid" id="badgeGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
     <h2>Anchors</h2>
     <p>What drags your answer down every round, shown on its rope.</p>
     <div class="grid" id="anchorGrid"></div>
@@ -96,7 +108,31 @@ canvas { image-rendering: pixelated; display: block; }
 </div>
 
 <script type="module">
-import { SKINS, HATS, FACES, ANCHORS, RARITY, dressedFish, anchorCanvas } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, RARITY, dressedFish, anchorCanvas, spriteCanvas } from '../js/cosmetics.js';
+
+// The goldfish with a buddy swimming just below and behind it.
+function withBuddy(buddy) {
+  const fish = dressedFish(null, null);
+  const art = spriteCanvas(buddy);
+  const canvas = document.createElement('canvas');
+  canvas.width = fish.width + 4;
+  canvas.height = fish.height + Math.max(0, art.height - 8);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(fish, 4, 0);
+  ctx.drawImage(art, 0, canvas.height - art.height);
+  return canvas;
+}
+
+// A badge drawn on a tiny card, the way it'd sit on the player card.
+function badgeTile(badge) {
+  const art = spriteCanvas(badge);
+  const canvas = document.createElement('canvas');
+  canvas.width = 20;
+  canvas.height = 16;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(art, Math.floor((20 - art.width) / 2), Math.floor((16 - art.height) / 2));
+  return canvas;
+}
 
 const choice = { skin: null, hat: 'santa', face: null };
 
@@ -114,7 +150,7 @@ function onRope(anchorId) {
   return canvas;
 }
 
-function card(title, rarity, season, canvas) {
+function card(title, rarity, season, canvas, earn) {
   const el = document.createElement('div');
   el.className = 'card';
   const tier = RARITY[rarity];
@@ -125,13 +161,16 @@ function card(title, rarity, season, canvas) {
   const label = el.querySelector('.label');
   label.textContent = tier.name;
   label.style.color = tier.colour;
-  el.querySelector('.price').textContent = (tier.price ? `${tier.price.toLocaleString('en-US')} Flakes` : 'Free') + (season ? ' · Christmas' : '');
+  el.querySelector('.price').textContent = earn || ((tier.price ? `${tier.price.toLocaleString('en-US')} Flakes` : 'Free') + (season ? ' · Christmas' : ''));
+  if (earn) el.querySelector('.price').style.whiteSpace = 'normal';
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', title);
   return el;
 }
 
-for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null)));
+for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null), skin.earn));
+for (const buddy of BUDDIES) document.getElementById('buddyGrid').appendChild(card(buddy.name, buddy.rarity, buddy.season, withBuddy(buddy)));
+for (const badge of BADGES) document.getElementById('badgeGrid').appendChild(card(badge.name, 'earn', badge.season, badgeTile(badge), badge.earn));
 for (const hat of HATS) document.getElementById('hatGrid').appendChild(card(hat.name, hat.rarity, hat.season, dressedFish(null, hat.id)));
 for (const face of FACES) document.getElementById('faceGrid').appendChild(card(face.name, face.rarity, face.season, dressedFish(null, null, face.id)));
 for (const anchor of ANCHORS) document.getElementById('anchorGrid').appendChild(card(anchor.name, anchor.rarity, anchor.season, onRope(anchor.id)));
