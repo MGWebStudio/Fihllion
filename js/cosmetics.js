@@ -699,6 +699,21 @@ export function bowlScene(decorId) {
   return canvas;
 }
 
+// Player card backgrounds, as CSS backgrounds for the card that opens when you tap a name.
+export const CARD_BACKGROUNDS = [
+  { id: 'sea', name: 'Open Sea', rarity: 'default', css: 'linear-gradient(180deg,#2a6f8f,#0f3550)' },
+  { id: 'kelp', name: 'Kelp Forest', rarity: 'schooler', css: 'repeating-linear-gradient(100deg,rgba(60,186,98,.0) 0 18px,rgba(60,186,98,.28) 18px 24px),linear-gradient(180deg,#1f6b5a,#0b2e2a)' },
+  { id: 'sunset', name: 'Sunset Surface', rarity: 'schooler', css: 'linear-gradient(180deg,#ff9a3c 0%,#ff5f7a 38%,#3a2a6e 39%,#14204a 100%)' },
+  { id: 'night', name: 'Starry Night', rarity: 'schooler', css: 'radial-gradient(circle at 20% 30%,#fff 0 1px,transparent 2px),radial-gradient(circle at 70% 20%,#cfefff 0 1px,transparent 2px),radial-gradient(circle at 45% 70%,#fff 0 1px,transparent 2px),radial-gradient(circle at 85% 60%,#ffd84d 0 1px,transparent 2px),linear-gradient(180deg,#1a1040,#06081a)' },
+];
+
+// Titles shown under a name on the player card.
+export const TITLES = [
+  { id: 'deepdiver', name: 'Deep Diver', rarity: 'rare' },
+  { id: 'planktonhunter', name: 'Plankton Hunter', rarity: 'schooler' },
+  { id: 'certifiedblub', name: 'Certified Blub', rarity: 'schooler' },
+];
+
 // Name colors for the leaderboard. Each is a CSS style for the player's name.
 export const NAME_COLORS = [
   { id: 'gold', name: 'Gold Name', rarity: 'fihllion', css: 'color:#ffc94d;text-shadow:0 0 6px rgba(255,201,77,.55),0 2px 0 #7a4a05' },
