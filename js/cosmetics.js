@@ -513,6 +513,89 @@ export function bubbleTrail(bubbleId) {
   return canvas;
 }
 
+// Answer boards: the sign your answer hangs on (world.js drawSign draws the plain wooden one).
+// Each swaps the wood's colours, and some add a touch of their own.
+export const BOARDS = [
+  {
+    id: 'driftwood', name: 'Driftwood', rarity: 'plankton',
+    outline: '#3a332a', body: '#a8957a', top: '#c8b89c', mid: '#8a7a62', text: '#fff8ea', grain: '#968669',
+  },
+  {
+    id: 'chalkboard', name: 'Chalkboard', rarity: 'schooler',
+    outline: '#4a2e14', frame: '#a8743e', body: '#2d4a3a', top: '#38594a', text: '#f2f2ea', smudge: 'rgba(255,255,255,.08)',
+  },
+  {
+    id: 'neon', name: 'Neon Sign', rarity: 'rare',
+    outline: '#ff4fd8', body: '#160a28', top: '#22103a', text: '#8ffbff', glow: '#ff4fd8', textGlow: '#4ff0ff',
+  },
+  {
+    id: 'map', name: 'Treasure Map', rarity: 'rare',
+    outline: '#6b4a24', body: '#ead39e', top: '#f5e5bb', mid: '#d9bf86', text: '#5a3414', mark: '#d8322f',
+  },
+];
+
+// Draws an answer board centred on cx with its bottom edge at `bottom`, in pixel steps of P,
+// the same shape as the game's wooden sign. Returns the board's box.
+export function drawBoard(ctx, boardId, text, cx, bottom, P, fontPx = 28) {
+  const board = BOARDS.find((item) => item.id === boardId) || {
+    outline: '#2f1809', body: '#8b5a2c', top: '#9d6a36', mid: '#74481f', text: '#fff1d0',
+  };
+  ctx.save();
+  ctx.font = `${fontPx}px "Jersey 25", monospace`;
+  const tw = ctx.measureText(text).width;
+  const w = Math.ceil((tw + 18) / P) * P;
+  const h = Math.ceil((fontPx + 7) / P) * P;
+  const left = cx - Math.round(w / 2 / P) * P;
+  const top = bottom - h;
+  if (board.glow) {
+    ctx.shadowColor = board.glow;
+    ctx.shadowBlur = P * 3;
+  }
+  ctx.fillStyle = board.outline;
+  ctx.fillRect(left, top - P, w, h + P * 2);
+  ctx.fillRect(left - P, top, w + P * 2, h);
+  ctx.shadowBlur = 0;
+  if (board.frame) {
+    ctx.fillStyle = board.frame;
+    ctx.fillRect(left, top, w, h);
+  }
+  const inset = board.frame ? P : 0;
+  ctx.fillStyle = board.body;
+  ctx.fillRect(left + inset, top + inset, w - inset * 2, h - inset * 2);
+  ctx.fillStyle = board.top;
+  ctx.fillRect(left + inset, top + inset, w - inset * 2, P);
+  if (board.mid) {
+    ctx.fillStyle = board.mid;
+    ctx.fillRect(left, top + Math.round(h / 2 / P) * P, w, P);
+  }
+  if (board.grain) {
+    ctx.fillStyle = board.grain;
+    for (let x = left + P * 2; x < left + w - P * 2; x += P * 5) ctx.fillRect(x, top + P * 2, P * 2, P);
+  }
+  if (board.smudge) {
+    ctx.fillStyle = board.smudge;
+    ctx.fillRect(left + P * 2, top + h - P * 3, P * 4, P);
+    ctx.fillRect(left + w - P * 6, top + P * 2, P * 3, P);
+  }
+  if (board.mark) {
+    // A little red X in the corner, where the treasure is.
+    ctx.fillStyle = board.mark;
+    const x = left + w - P * 3;
+    const y = top + h - P * 3;
+    [[0, 0], [1, 1], [2, 2], [2, 0], [0, 2]].forEach(([dx, dy]) => ctx.fillRect(x + dx * (P / 2), y + dy * (P / 2), P / 2, P / 2));
+  }
+  if (board.textGlow) {
+    ctx.shadowColor = board.textGlow;
+    ctx.shadowBlur = P * 2;
+  }
+  ctx.fillStyle = board.text;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, left + w / 2, top + h / 2 + 1);
+  ctx.restore();
+  return { left, top, w, h };
+}
+
 // Name colors for the leaderboard. Each is a CSS style for the player's name.
 export const NAME_COLORS = [
   { id: 'gold', name: 'Gold Name', rarity: 'fihllion', css: 'color:#ffc94d;text-shadow:0 0 6px rgba(255,201,77,.55),0 2px 0 #7a4a05' },

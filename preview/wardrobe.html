@@ -95,6 +95,12 @@ canvas { image-rendering: pixelated; display: block; }
   </section>
 
   <section style="display:grid; gap:12px">
+    <h2>Answer boards</h2>
+    <p>The sign your answer hangs on, tied to the anchor.</p>
+    <div class="grid" id="boardGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
     <h2>Bubble trails</h2>
     <p>What rises behind your fish as it sinks.</p>
     <div class="grid" id="bubbleGrid"></div>
@@ -120,7 +126,25 @@ canvas { image-rendering: pixelated; display: block; }
 </div>
 
 <script type="module">
-import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, BOARDS, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail, drawBoard } from '../js/cosmetics.js';
+
+// An answer board on its rope above the plain anchor, at the size it shows in the game.
+function boardScene(boardId) {
+  const P = 4;
+  const canvas = document.createElement('canvas');
+  canvas.width = 240;
+  canvas.height = 150;
+  canvas.style.imageRendering = 'auto';
+  const ctx = canvas.getContext('2d');
+  const anchor = anchorCanvas(null);
+  const anchorH = anchor.height * 3;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(anchor, 120 - (anchor.width * 3) / 2, 150 - anchorH - 4, anchor.width * 3, anchorH);
+  ctx.fillStyle = '#c9a66b';
+  ctx.fillRect(118, 150 - anchorH - 4 - 20, 4, 22);
+  drawBoard(ctx, boardId, 'Pizza', 120, 150 - anchorH - 4 - 20, P, 38);
+  return canvas;
+}
 
 // A leaderboard row with the name in a name color.
 function nameRow(style) {
@@ -194,6 +218,9 @@ function card(title, rarity, season, canvas, earn) {
 for (const skin of SKINS) document.getElementById('skinGrid').appendChild(card(skin.name, skin.rarity, skin.season, dressedFish(skin.id, null), skin.earn));
 for (const buddy of BUDDIES) document.getElementById('buddyGrid').appendChild(card(buddy.name, buddy.rarity, buddy.season, withBuddy(buddy)));
 for (const badge of BADGES) document.getElementById('badgeGrid').appendChild(card(badge.name, 'earn', badge.season, badgeTile(badge), badge.earn));
+// The boards' text is drawn on a canvas, so wait for the game's font first.
+await document.fonts.load('38px "Jersey 25"').catch(() => {});
+for (const board of BOARDS) document.getElementById('boardGrid').appendChild(card(board.name, board.rarity, board.season, boardScene(board.id)));
 for (const trail of BUBBLES) document.getElementById('bubbleGrid').appendChild(card(trail.name, trail.rarity, trail.season, bubbleTrail(trail.id)));
 for (const color of NAME_COLORS) {
   const c = card(color.name, color.rarity, color.season, document.createElement('canvas'));
