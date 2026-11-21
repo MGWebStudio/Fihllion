@@ -240,6 +240,176 @@ export const HATS = [
   },
 ];
 
+// Face stuff, drawn over the goldfish at (x, y) on its grid. The eye is columns 22-26, rows 6-9.
+export const FACES = [
+  {
+    id: 'sunglasses', name: 'Sunglasses', rarity: 'plankton', x: 18, y: 6,
+    rows: [
+      '...KKKKKKK',
+      'KKKKLLLlLK',
+      '...KLLLLLK',
+      '...KKLLLKK',
+    ],
+    colours: { K: '#111216', L: '#2b2f3a', l: '#9fb6dc' },
+  },
+  {
+    id: 'monocle', name: 'Monocle', rarity: 'rare', x: 21, y: 5,
+    rows: [
+      '..GGG..',
+      '.G...G.',
+      'G.....G',
+      'G.....G',
+      '.G...G.',
+      '..GgG..',
+      '...g...',
+      '..g....',
+      '.g.....',
+    ],
+    colours: { G: '#ffcf3a', g: '#c9a227' },
+  },
+  {
+    id: 'mustache', name: 'Mustache', rarity: 'schooler', x: 21, y: 10,
+    rows: [
+      '...mMMMMM',
+      '.MMMMMMMM',
+      'MM.......',
+    ],
+    colours: { M: '#3b2414', m: '#6b4a2a' },
+  },
+  {
+    id: 'eyepatch', name: 'Eye Patch', rarity: 'schooler', x: 16, y: 3,
+    rows: [
+      'SS............',
+      '..SS..........',
+      '....SS.....SSS',
+      '.....SPPPPPS..',
+      '......PPPPP...',
+      '......PpPPP...',
+      '.......PPP....',
+    ],
+    colours: { S: '#3a2414', P: '#141414', p: '#3a3a3a' },
+  },
+  {
+    id: 'snorkel', name: 'Snorkel Mask', rarity: 'rare', x: 17, y: 0,
+    rows: [
+      '..YYY......',
+      '..Y........',
+      '..Y........',
+      '..Y........',
+      '..Y.FFFFFFF',
+      'SSYSFgggggF',
+      '....Fg...gF',
+      '....Fg...gF',
+      '....Fg...gF',
+      '....FgggggF',
+      '....FFFFFFF',
+    ],
+    colours: { Y: '#ffd84d', F: '#ff8a1e', S: '#1e1e2a', g: 'rgba(200,240,255,.7)' },
+  },
+];
+
+// Anchors drag the answer board down every round. Each fits the same 17-wide box as the plain
+// anchor in sprites.js, with a ring or loop at the top for the rope.
+const RING = ['......AAAAA......', '.....AB...BA.....', '.....AB...BA.....', '......AABAA......'];
+const PLAIN_ANCHOR = [
+  ...RING,
+  '.......ABA.......', '...AAAAACAAAAA...', '...ABBBBCBBBBA...', '...AAAAACAAAAA...', '.......ACA.......',
+  '.......ACA.......', '.......ACA.......', 'AA.....ACA.....AA', 'ABA....ACA....ABA', 'ACBA...ACA...ABCA',
+  'AACBA..ACA..ABCAA', '.AACBAAACAAABCAA.', '..AACBBBCBBBCAA..', '...AAACCCCCAAA...', '......AAAAA......',
+];
+function bowlingBall() {
+  const rows = [...RING];
+  const holes = new Set(['11,4', '13,5', '11,7']);
+  for (let y = 0; y < 15; y += 1) {
+    let row = '';
+    for (let x = 0; x < 17; x += 1) {
+      const dx = x + 0.5 - 8.5;
+      const dy = y + 0.5 - 7.5;
+      const d = Math.hypot(dx, dy);
+      if (d > 7.6) row += '.';
+      else if (d > 6.7) row += 'K';
+      else if (holes.has(`${x},${y}`)) row += 'H';
+      else if ((x === 5 && y === 3) || (x === 4 && y === 4) || (x === 5 && y === 4)) row += 's';
+      else if (dx - dy > 6) row += 'b';
+      else if (dx + dy > 5.5) row += 'd';
+      else row += 'B';
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+export const ANCHORS = [
+  {
+    id: 'gold', name: 'Gold Anchor', rarity: 'deep', rows: PLAIN_ANCHOR,
+    colours: { A: '#7a4a05', B: '#e0a412', C: '#fff1a0' },
+    pattern: (x, y, ch) => ((x === 8 && y === 9) || (x === 4 && y === 13) ? '#ffffff' : null),
+  },
+  {
+    id: 'candycane', name: 'Candy Cane Anchor', rarity: 'rare', season: 'christmas', rows: PLAIN_ANCHOR,
+    colours: { A: '#5c1014', B: '#fff6f0', C: '#fff6f0' },
+    pattern: (x, y, ch) => (ch !== 'A' && (x + y) % 4 < 2 ? '#e0303a' : null),
+  },
+  {
+    id: 'bowling', name: 'Bowling Ball', rarity: 'schooler', rows: bowlingBall(),
+    colours: { A: '#47596a', B: '#8ba4b4', C: '#d3e4ec', K: '#141a3e', H: '#06081a', s: '#9fb4ff', b: '#3f55c8', d: '#1f2b78' },
+    // The ball's own body colour is B; the ring keeps the plain anchor's metal.
+    pattern: (x, y, ch) => (y >= 4 && ch === 'B' ? '#2b3a9f' : null),
+  },
+  {
+    id: 'boot', name: 'Old Boot', rarity: 'plankton',
+    rows: [
+      '.....LLL.........',
+      '....L...L........',
+      '...KKKKKKKK......',
+      '...KBBBBBBK......',
+      '...KBwBwBBK......',
+      '...KBBwBwBK......',
+      '...KBwBwBBK......',
+      '...KBBwBwBK......',
+      '...KBBBBBBK......',
+      '...KBBBpBBK......',
+      '...KBBBBBBKKKK...',
+      '...KBBBBBBBBBBKK.',
+      '...KBBBBBBBBpBBBK',
+      '...KBBBBBBBBBBBBK',
+      '...KSSSSSSSSSSSSK',
+      '...KKKKKKKKKKKKgK',
+      '...............g.',
+      '..............g..',
+    ],
+    colours: { K: '#2a1a0e', B: '#6b4423', w: '#d8c8a8', S: '#3a2a1a', L: '#c9b48a', p: '#8a5a33', g: '#3cba62' },
+  },
+];
+
+// Draws a face item on a goldfish whose top-left is at (left, top).
+export function paintFace(ctx, faceId, left = 0, top = 0) {
+  const face = FACES.find((item) => item.id === faceId);
+  if (!face) return;
+  face.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.' || !face.colours[ch]) return;
+    ctx.fillStyle = face.colours[ch];
+    ctx.fillRect(left + face.x + x, top + face.y + y, 1, 1);
+  }));
+}
+
+// A canvas with one anchor, one canvas pixel per art pixel.
+export function anchorCanvas(anchorId) {
+  const anchor = ANCHORS.find((item) => item.id === anchorId);
+  const rows = anchor ? anchor.rows : PLAIN_ANCHOR;
+  const colours = anchor ? anchor.colours : { A: '#47596a', B: '#8ba4b4', C: '#d3e4ec' };
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(...rows.map((row) => row.length));
+  canvas.height = rows.length;
+  const ctx = canvas.getContext('2d');
+  rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    const colour = ch === '.' ? null : anchor?.pattern?.(x, y, ch) || colours[ch];
+    if (!colour) return;
+    ctx.fillStyle = colour;
+    ctx.fillRect(x, y, 1, 1);
+  }));
+  return canvas;
+}
+
 const HEAD_TOP = 4; // the goldfish grid row the hats sit on
 const skinById = new Map(SKINS.map((skin) => [skin.id, skin]));
 const hatById = new Map(HATS.map((hat) => [hat.id, hat]));
@@ -274,13 +444,14 @@ export function paintHat(ctx, hatId, left = 0, top = 0) {
 // How far above the fish's own top edge the tallest hat reaches, so a canvas can leave room for it.
 export const HAT_ROOM = Math.max(...HATS.map((hat) => hat.rows.length - 1 - HEAD_TOP - (hat.drop || 0)), 0);
 
-// A canvas with the goldfish dressed in a skin and a hat, one canvas pixel per art pixel.
-export function dressedFish(skinId, hatId) {
+// A canvas with the goldfish dressed in a skin, a hat and face stuff, one canvas pixel per art pixel.
+export function dressedFish(skinId, hatId, faceId) {
   const canvas = document.createElement('canvas');
   canvas.width = GOLDFISH[0].length;
   canvas.height = GOLDFISH.length + HAT_ROOM;
   const ctx = canvas.getContext('2d');
   paintFish(ctx, skinId, 0, HAT_ROOM);
+  if (faceId) paintFace(ctx, faceId, 0, HAT_ROOM);
   if (hatId) paintHat(ctx, hatId, 0, HAT_ROOM);
   return canvas;
 }
