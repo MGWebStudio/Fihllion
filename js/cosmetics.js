@@ -6,7 +6,7 @@
 // which returns a colour for that pixel of the fish or nothing to keep the skin's plain colour.
 // A hat is drawn with its bottom row on the top of the head (row 4 of the goldfish grid), starting
 // `x` pixels from the fish's left edge, like the pilgrim hat and the leaderboard crown.
-import { GOLDFISH, FISH_COLOURS } from './sprites.js';
+import { GOLDFISH, FISH_COLOURS, BOAT, boat } from './sprites.js';
 
 export const RARITY = {
   plankton: { name: 'Plankton', price: 100, colour: '#c4f5d6' },
@@ -16,6 +16,7 @@ export const RARITY = {
   fihllion: { name: 'One in a Fihllion', price: 1200, colour: '#ffd24d' },
   free: { name: 'Free gift', price: 0, colour: '#ff7fb2' },
   earn: { name: 'Earn only', price: 0, colour: '#ff7fb2' },
+  default: { name: 'Default', price: 0, colour: '#a4c2d0' },
 };
 
 // A steady pseudo-random number in [0, 1) for a pixel, so patterns look the same every time.
@@ -594,6 +595,108 @@ export function drawBoard(ctx, boardId, text, cx, bottom, P, fontPx = 28) {
   ctx.fillText(text, left + w / 2, top + h / 2 + 1);
   ctx.restore();
   return { left, top, w, h };
+}
+
+// Bowl decorations: swaps for the plastic castle on the gravel (sprites.js boat()). Each sits with
+// its bottom row on the gravel, centred where the castle stands.
+export const DECOR = [
+  {
+    id: 'chest', name: 'Treasure Chest', rarity: 'schooler',
+    rows: [
+      '..KKKKKKKK..',
+      '.KBBBBBBBBK.',
+      'KBbBBBBBBbBK',
+      'KKKKKYYKKKKK',
+      'KBBBBYyBBBBK',
+      'KBbBBBBBBbBK',
+      'KBBBBBBBBBBK',
+      'KKKKKKKKKKKK',
+    ],
+    colours: { K: '#3a2210', B: '#8b5a2c', b: '#ffcf3a', Y: '#ffcf3a', y: '#7a4a05' },
+  },
+  {
+    id: 'ship', name: 'Sunken Ship', rarity: 'rare',
+    rows: [
+      '......M.......',
+      '......MSS.....',
+      '......MSSS....',
+      '......MSs.....',
+      '......M.......',
+      '.H....M......H',
+      '.HH.HHHHHHHHH.',
+      '..HhHhHhHhHH..',
+      '..HHHHHHHHHH..',
+      '...HHH.HHHH...',
+      '....HHHHHH....',
+    ],
+    colours: { M: '#5a3a1a', S: '#e8dcc0', s: '#b8a888', H: '#6b4423', h: '#2b1a0e' },
+  },
+  {
+    id: 'diver', name: 'Tiny Diver', rarity: 'schooler',
+    rows: [
+      '........b.',
+      '...KKKK...',
+      '..KCCCCK.b',
+      '.KCwwwCCK.',
+      '.KCwwwCCK.',
+      '..KCCCCK..',
+      '..KSSSSK..',
+      '.KSSSSSSK.',
+      '.KSSySSSK.',
+      '..KSSSSK..',
+      '..KS..SK..',
+      '.KKK..KKK.',
+    ],
+    colours: { K: '#1e1e2a', C: '#d9a441', w: '#9fd8ff', S: '#5b6b8a', y: '#ffd84d', b: '#e0f7ff' },
+  },
+  {
+    id: 'volcano', name: 'Volcano', rarity: 'rare',
+    rows: [
+      '.....b..b.....',
+      '......rr......',
+      '.....RrrR.....',
+      '....KRRRRK....',
+      '....KGRGGK....',
+      '...KGGRGGGK...',
+      '...KGGGRGGK...',
+      '..KGGGGGRGGK..',
+      '..KGgGGGGGgGK.',
+      '.KGGGGGGGGGGGK',
+      'KKKKKKKKKKKKKK',
+    ],
+    colours: { K: '#2a2420', G: '#6b5e55', g: '#8a7d72', R: '#ff5a2a', r: '#ffb84d', b: '#e0f7ff' },
+  },
+];
+
+// The boat and bowl as they sit on the title screen, with a decoration in place of the castle.
+export function bowlScene(decorId) {
+  const { back, front } = boat();
+  const canvas = document.createElement('canvas');
+  canvas.width = BOAT.w;
+  canvas.height = BOAT.h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(back, 0, 0);
+  const decor = DECOR.find((item) => item.id === decorId);
+  if (decor) {
+    // Paint the castle over with the water and gravel behind it, the same way boat() draws them.
+    const gravel = ['#d9b46a', '#b98d4c', '#e8cf95', '#a7773d'];
+    for (let y = 34; y <= 44; y += 1) {
+      for (let x = 60; x <= 69; x += 1) {
+        ctx.fillStyle = y >= 44 ? gravel[(x * 7 + y * 3) % gravel.length] : y > BOAT.bowl.y + 12 ? '#3fb9c9' : '#62d1da';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    const width = Math.max(...decor.rows.map((row) => row.length));
+    const left = 65 - Math.floor(width / 2);
+    const top = 45 - decor.rows.length;
+    decor.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '.' || !decor.colours[ch]) return;
+      ctx.fillStyle = decor.colours[ch];
+      ctx.fillRect(left + x, top + y, 1, 1);
+    }));
+  }
+  ctx.drawImage(front, 0, 0);
+  return canvas;
 }
 
 // Name colors for the leaderboard. Each is a CSS style for the player's name.
