@@ -113,6 +113,12 @@ canvas { image-rendering: pixelated; display: block; }
   </section>
 
   <section style="display:grid; gap:12px">
+    <h2>Player card</h2>
+    <p>A first look at the card that opens when you tap a name on the leaderboard, in each background. The name, stats and outfit are made-up examples.</p>
+    <div class="grid" id="cardGrid" style="grid-template-columns: repeat(auto-fill, minmax(230px, 1fr))"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
     <h2>Name colors</h2>
     <p>How your name shows on the leaderboard. "SamR" is a made-up name.</p>
     <div class="grid" id="nameGrid"></div>
@@ -132,7 +138,41 @@ canvas { image-rendering: pixelated; display: block; }
 </div>
 
 <script type="module">
-import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, BOARDS, DECOR, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail, drawBoard, bowlScene } from '../js/cosmetics.js';
+import { SKINS, HATS, FACES, ANCHORS, BUDDIES, BADGES, BUBBLES, NAME_COLORS, BOARDS, DECOR, CARD_BACKGROUNDS, TITLES, RARITY, dressedFish, anchorCanvas, spriteCanvas, bubbleTrail, drawBoard, bowlScene } from '../js/cosmetics.js';
+
+// A sample player card: made-up name, stats and outfit, never a real player's.
+function playerCard(background) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `<div style="display:grid;gap:8px;padding:14px;background:${background.css};box-shadow:inset 0 0 0 2px rgba(255,255,255,.12)">
+      <div class="fishslot" style="display:grid;place-items:center"></div>
+      <div style="text-align:center;font:30px/1 'Jersey 25',monospace;${NAME_COLORS[0].css}">SamR</div>
+      <div class="label" style="text-align:center;color:#fff1d0;opacity:.85">${TITLES[0].name}</div>
+      <div class="badges" style="display:flex;justify-content:center;gap:6px"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:17px;color:#fff1d0">
+        <span>Ranked Dailies</span><b style="font-weight:400;text-align:right">12</b>
+        <span>Best score</span><b style="font-weight:400;text-align:right">545</b>
+        <span>One in a Fihllions</span><b style="font-weight:400;text-align:right">3</b>
+        <span>Streak</span><b style="font-weight:400;text-align:right">5 days</b>
+      </div>
+    </div>
+    <div class="card-name"></div>
+    <div class="rarity"><span class="label"></span><span class="price"></span></div>`;
+  const fish = dressedFish('galaxy', 'santa', 'sunglasses');
+  fish.style.cssText = 'width:150px;height:auto';
+  el.querySelector('.fishslot').appendChild(fish);
+  for (const badge of BADGES) {
+    const b = spriteCanvas(badge);
+    b.style.cssText = `width:${b.width * 3}px;height:auto`;
+    el.querySelector('.badges').appendChild(b);
+  }
+  el.querySelector('.card-name').textContent = background.name;
+  const tier = RARITY[background.rarity];
+  el.querySelector('.rarity .label').textContent = tier.name;
+  el.querySelector('.rarity .label').style.color = tier.colour;
+  el.querySelector('.price').textContent = tier.price ? `${tier.price.toLocaleString('en-US')} Flakes` : 'Everyone has it';
+  return el;
+}
 
 // An answer board on its rope above the plain anchor, at the size it shows in the game.
 function boardScene(boardId) {
@@ -233,6 +273,7 @@ for (const badge of BADGES) document.getElementById('badgeGrid').appendChild(car
 await document.fonts.load('38px "Jersey 25"').catch(() => {});
 for (const board of BOARDS) document.getElementById('boardGrid').appendChild(card(board.name, board.rarity, board.season, boardScene(board.id)));
 for (const trail of BUBBLES) document.getElementById('bubbleGrid').appendChild(card(trail.name, trail.rarity, trail.season, bubbleTrail(trail.id)));
+for (const background of CARD_BACKGROUNDS) document.getElementById('cardGrid').appendChild(playerCard(background));
 for (const color of NAME_COLORS) {
   const c = card(color.name, color.rarity, color.season, document.createElement('canvas'));
   c.querySelector('.sea').replaceChildren(nameRow(color.css));
