@@ -8,11 +8,14 @@
 import * as store from './store.js';
 
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+// The preview site (scripts/deploy-preview.mjs) talks only to the preview server and its own empty
+// database, never the live one, and skips the Google relay, which leads to the live server.
+export const IS_PREVIEW = location.hostname === 'fihllion-preview.mgstudiogame.workers.dev';
 const GOOGLE_RELAY = 'https://script.google.com/macros/s/AKfycbyU4JcIVZqJW5G2wCNFJ1KEtlMlU6DxxMPhKTXdUxqN1Tu3Gz-midM5QOkiQLOuF46F/exec';
-const DIRECT = IS_LOCAL
-  ? ['http://localhost:8787']
-  : ['https://fihllion-counts.mgstudiogame.workers.dev', 'https://fihllion-api.pages.dev'];
-const RELAYS = IS_LOCAL ? [] : [GOOGLE_RELAY].filter(Boolean);
+const DIRECT = IS_LOCAL ? ['http://localhost:8787']
+  : IS_PREVIEW ? ['https://fihllion-counts-preview.mgstudiogame.workers.dev']
+    : ['https://fihllion-counts.mgstudiogame.workers.dev', 'https://fihllion-api.pages.dev'];
+const RELAYS = IS_LOCAL || IS_PREVIEW ? [] : [GOOGLE_RELAY].filter(Boolean);
 
 // The relay takes the path as ?path=, and adds a hop each way. It only passes the paths it was set
 // up with, so newer ones (renames, feedback) ride through it inside /check and the server unpacks

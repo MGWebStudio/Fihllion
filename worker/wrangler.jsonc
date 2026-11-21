@@ -30,5 +30,30 @@
     // Which referee checks try the PC referee first (src/pc.js, pc-referee/): "practice" (Endless,
     // the Archive, a Daily for fun), "all", or "off". It also needs the secret PC_REFEREE_KEY.
     "PC_REFEREE": "practice"
+  },
+  // A separate copy for trying changes before they go live: `npm run deploy:preview` deploys it as
+  // fihllion-counts-preview, with its own empty database, for the preview site at
+  // https://fihllion-preview.mgstudiogame.workers.dev (scripts/deploy-preview.mjs). It never touches the live
+  // database, and its referee is off (AI budget 0, no PC), so it can't spend the live AI budget,
+  // which is shared across the Cloudflare account: answers not on the lists just don't count there.
+  "env": {
+    "preview": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "fihllion-preview",
+          "database_id": "c6ba0693-7331-4409-9fe0-3899728eb723",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "DATA_URL": "https://fihllion-preview.mgstudiogame.workers.dev/data/",
+        "ALLOWED_ORIGINS": "https://fihllion-preview.mgstudiogame.workers.dev",
+        "AI_DAILY_UNITS": "0",
+        "AI_RANKED_RESERVE": "0",
+        "NAMES_FROM": "2026-11-20T07:00:00Z",
+        "PC_REFEREE": "off"
+      }
+    }
   }
 }
