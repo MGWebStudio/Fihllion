@@ -36,6 +36,11 @@ function waterRGB(m) {
 }
 const SKY_TOP = [116, 203, 238];
 const SKY_LOW = [255, 236, 200];
+// The shallows at night, mixed into the water near the surface.
+const NIGHT_WATER = [8, 30, 64];
+// The goldfish's leap out of the bowl, as shares of the screen: sideways speed (of the width),
+// launch speed and gravity (of the height).
+const JUMP = { out: 0.22, up: 0.86, fall: 1.75 };
 
 const METRES_ON_SCREEN = 380;
 export const TITLE_SURFACE = 0.52;
@@ -82,7 +87,7 @@ function creaturePool(m) {
 
 const LINES_TO_SAY = ['blub', 'blub blub', 'wait, what was the question?', 'who are you again?', 'is it lunch?', 'am i deep yet?', 'i forgot', 'nice castle', 'blub?'];
 const THANKSGIVING_LINES = ['gobble?', 'is it pie time yet?', 'i’m thankful for… what was i saying?', 'save me some stuffing', 'pass the fish flakes', 'do you like my hat?'];
-const CHRISTMAS_LINES = ['is that present for me?', 'i’ve been very good this year', 'i hope santa can swim', 'save me a cookie', 'is it snowing up there?', 'do you like my hat?'];
+const CHRISTMAS_LINES = ['is that present for me?', 'i’ve been very good this year', 'i hope santa can swim', 'save me a cookie', 'did you see the sleigh?', 'brrr', 'do you like my hat?'];
 
 export class World {
   constructor(canvas, { theme = null } = {}) {
@@ -142,29 +147,34 @@ export class World {
     this.hat = null;
     this.hatAt = art.HAT_AT;
     this.leafSprites = null;
-    this.windowSnow = null;
     this.indoors = false;
     this.room = null;
+    this.lakeside = false;
+    this.lake = null;
+    this.night = false;
     if (this.theme === 'thanksgiving') this.dressForThanksgiving();
     if (this.theme === 'christmas') this.dressForChristmas();
   }
 
-  // Christmas Eve indoors: a living room with a tree, a fire and snow past the window, a Santa hat,
-  // and presents and a little tree riding along on the boat.
+  // Christmas Eve on a frozen lake: snow falling, northern lights, Santa's sleigh across the moon,
+  // a lit tree and cabin on the shore, and a hole in the ice for the boat. The goldfish wears a
+  // Santa hat, and presents and a little tree ride along on the boat.
   dressForChristmas() {
-    this.indoors = true;
-    this.skyTop = art.XMAS_WALL.top;
-    this.skyLow = art.XMAS_WALL.low;
-    this.captions = [...CAPTIONS, { m: 14, text: 'this tank is deeper than it looks', side: 'right' }];
+    this.lakeside = true;
+    this.night = true;
+    this.skyTop = art.XMAS_SKY.top;
+    this.skyLow = art.XMAS_SKY.low;
+    this.captions = [...CAPTIONS, { m: 14, text: 'this lake is deeper than it looks', side: 'right' }];
     art.dressBoatForChristmas(this.boat);
     this.hat = art.santaHat();
     this.hatAt = { x: art.SANTA_HAT.x, y: 5 - art.SANTA_HAT.rows.length };
     this.lines = [...LINES_TO_SAY, ...CHRISTMAS_LINES];
     this.lightGlows = art.LIGHT_COLOURS.map(({ glow: [r, g, b] }) => art.glow(r, g, b));
-    this.windowSnow = Array.from({ length: 40 }, (_, i) => ({
-      x: hash(2400 + i), y: hash(2450 + i), v: hash(2500 + i), sway: hash(2550 + i), ph: hash(2600 + i) * Math.PI * 2, near: hash(2650 + i) > 0.72,
+    this.sleighArt = art.sleigh();
+    this.snowfall = Array.from({ length: 90 }, (_, i) => ({
+      x: hash(2400 + i), y: hash(2450 + i), v: hash(2500 + i), sway: hash(2550 + i), ph: hash(2600 + i) * Math.PI * 2, near: hash(2650 + i) > 0.7,
     }));
-    // Lost baubles, candy canes and cookies bob on the surface and sink, like Thanksgiving's leaves.
+    // Lost baubles, candy canes and cookies bob in the hole and sink, like Thanksgiving's leaves.
     this.leafSprites = art.trinkets();
     const trinket = (i, seed) => ({
       x: hash(seed + i), y: hash(seed + 50 + i), v: hash(seed + 100 + i), sway: hash(seed + 150 + i),
@@ -233,6 +243,7 @@ export class World {
     this.fish.x *= this.W / oldW;
     this.captionLayout = null;
     if (this.indoors) this.buildRoom();
+    if (this.lakeside) this.buildLake();
     this.ctx.imageSmoothingEnabled = false;
     if (!this.diving && !this.ascent) this.snapToTitle();
     if (this.fish.mode === 'bowl') this.placeFishInBowl();
@@ -298,8 +309,8 @@ export class World {
       f.mode = 'jump';
       f.onSplash = done;
       const leftward = this.boatX > this.W * 0.6;
-      f.vx = (leftward ? -1 : 1) * this.W * 0.22;
-      f.vy = -this.H * 0.86;
+      f.vx = (leftward ? -1 : 1) * this.W * JUMP.out;
+      f.vy = -this.H * JUMP.up;
       audio.bubble();
     });
   }
@@ -531,7 +542,7 @@ export class World {
         c = 6;
         break;
       case 'jump':
-        f.vy += this.H * 1.75 * dt;
+        f.vy += this.H * JUMP.fall * dt;
         f.x += f.vx * dt;
         f.m += (f.vy * dt) / this.ppm;
         if (f.m >= 0 && f.vy > 0) {
@@ -616,10 +627,12 @@ export class World {
     const yS = this.m2y(0);
     if (yS > -80 * this.P) {
       if (this.room) this.drawRoom(ctx, yS);
+      else if (this.lake) this.drawLake(ctx, yS);
       else this.drawSky(ctx);
       this.drawBoat(ctx);
       this.drawWaves(ctx, yS);
       if (this.leafSprites) this.drawFloatingLeaves(ctx, yS);
+      if (this.lake) this.drawIce(ctx, yS);
       if (this.room) this.drawGlass(ctx, yS);
     }
     this.drawRays(ctx, yS);
@@ -655,7 +668,7 @@ export class World {
         const t = clamp((yWater - y) / skySpan, 0, 1);
         ctx.fillStyle = rgb(mix(this.skyLow, this.skyTop, smooth(0, 1, t)));
       } else {
-        ctx.fillStyle = rgb(waterRGB(this.y2m(y + band / 2)));
+        ctx.fillStyle = rgb(this.waterColor(this.y2m(y + band / 2)));
       }
       ctx.fillRect(0, y, W, band);
     }
@@ -678,42 +691,38 @@ export class World {
     ctx.globalAlpha = 1;
   }
 
-  // Paints the Thanksgiving dining room or the Christmas living room for this screen. The title
-  // text is passed in room pixels so the room can be laid out around it.
-  buildRoom() {
-    const { W, H, P, dpr } = this;
-    const w = Math.ceil(W / P);
-    const waterY = Math.ceil((TITLE_SURFACE * H) / P);
-    const text = this.titleText
-      ? this.titleText.map((box) => ({
-        c0: Math.floor((box.left * dpr) / P) - 2,
-        c1: Math.ceil((box.right * dpr) / P) + 2,
-        row: Math.ceil((box.bottom * dpr) / P) + 1,
-      }))
-      : [{ c0: 0, c1: w, row: Math.round(waterY * 0.55) }];
-    const christmas = this.theme === 'christmas';
-    const paintRoom = christmas ? art.christmasRoom : art.thanksgivingRoom;
-    const { canvas, candles, win, lights = [], fire = null, star = null } = paintRoom({
-      w, h: waterY + 8, waterY, boatAt: this.boatX / P, boatOnRight: this.boatX > W * 0.6, text,
-    });
-    this.room = {
-      waterY,
-      win,
-      candles,
-      lights,
-      fire,
-      star,
-      wall: canvas,
-      view: win ? (christmas ? art.snowyView : art.windowView)(win.w - 6, win.h - 6) : null,
-    };
+  // The title text's lines in room pixels, so the scenery can be laid out around them.
+  textInRoom(w, waterY) {
+    const { P, dpr } = this;
+    if (!this.titleText) return [{ c0: 0, c1: w, top: 0, row: Math.round(waterY * 0.55) }];
+    return this.titleText.map((box) => ({
+      c0: Math.floor((box.left * dpr) / P) - 2,
+      c1: Math.ceil((box.right * dpr) / P) + 2,
+      top: Math.floor((box.top * dpr) / P) - 1,
+      row: Math.ceil((box.bottom * dpr) / P) + 1,
+    }));
   }
 
-  // The title screen reports where its lines of text sit (CSS pixels: left, right, bottom).
+  // Paints the Thanksgiving dining room for this screen, laid out around the title text.
+  buildRoom() {
+    const { W, H, P } = this;
+    const w = Math.ceil(W / P);
+    const waterY = Math.ceil((TITLE_SURFACE * H) / P);
+    const { canvas, candles, win } = art.thanksgivingRoom({
+      w, h: waterY + 8, waterY, boatAt: this.boatX / P, boatOnRight: this.boatX > W * 0.6, text: this.textInRoom(w, waterY),
+    });
+    this.room = { waterY, win, candles, wall: canvas, view: win ? art.windowView(win.w - 6, win.h - 6) : null };
+  }
+
+  // The title screen reports where its lines of text sit (CSS pixels).
   setTitleText(boxes) {
-    const rounded = boxes.map(({ left, right, bottom }) => ({ left: Math.round(left), right: Math.round(right), bottom: Math.round(bottom) }));
+    const rounded = boxes.map(({ left, right, top, bottom }) => ({
+      left: Math.round(left), right: Math.round(right), top: Math.round(top), bottom: Math.round(bottom),
+    }));
     if (JSON.stringify(rounded) === JSON.stringify(this.titleText)) return;
     this.titleText = rounded;
     if (this.indoors) this.buildRoom();
+    if (this.lakeside) this.buildLake();
   }
 
   // Candle flames flicker, each with a soft glow.
@@ -744,72 +753,6 @@ export class World {
     });
   }
 
-  // The fire: a row of flames that rise and fall, brightest in the middle, clipped to the
-  // fireplace's opening, with a warm glow on the bricks around it and logs in front.
-  drawFire(ctx, top) {
-    const { P } = this;
-    const { x, y, w, h } = this.room.fire;
-    const t = this.reduced ? this.time * 0.2 : this.time;
-    const left = x * P;
-    const floor = top + (y + h) * P;
-    const f = noise(t * 5);
-    const r = (w * 1.1 + f * 3) * P;
-    ctx.globalAlpha = 0.2 + f * 0.08;
-    ctx.drawImage(this.fishGlow, left + (w * P) / 2 - r, floor - 4 * P - r, r * 2, r * 2);
-    ctx.globalAlpha = 1;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, top + y * P, w * P, h * P);
-    ctx.clip();
-    for (let i = 1; i < w - 1; i += 1) {
-      const middle = 1 - Math.abs((i + 0.5) / w - 0.5) * 2;
-      const flick = noise(t * 7 + i * 0.9) * 0.6 + noise(t * 2.7 + i * 0.37) * 0.4;
-      const tall = Math.round((h - 3) * (0.2 + 0.8 * middle) * (0.4 + 0.6 * flick));
-      for (let j = 0; j < tall; j += 1) {
-        const k = j / tall;
-        ctx.fillStyle = k < 0.3 ? '#fff1a8' : k < 0.55 ? '#ffc23a' : k < 0.82 ? '#ff7a1e' : '#d8361e';
-        ctx.fillRect(left + i * P, floor - (j + 2) * P, P, P);
-      }
-    }
-    ctx.fillStyle = '#5a2e14';
-    ctx.fillRect(left + 2 * P, floor - 2 * P, (w - 4) * P, P);
-    ctx.fillStyle = '#7a4420';
-    ctx.fillRect(left + 3 * P, floor - 3 * P, Math.round(w * 0.4) * P, P);
-    ctx.fillRect(left + Math.round(w * 0.5) * P, floor - 3 * P, Math.round(w * 0.35) * P, P);
-    ctx.fillStyle = '#ff7a1e';
-    for (let i = 3; i < w - 3; i += 3) {
-      if (noise(t * 3 + i) > 0.55) ctx.fillRect(left + i * P, floor - P, P, P);
-    }
-    ctx.restore();
-  }
-
-  // The tree's and the garland's bulbs each fade between dim and lit on their own slow cycle, with
-  // a small glow of their colour; the star on top glows gently.
-  drawLights(ctx, top) {
-    const { P } = this;
-    const t = this.reduced ? this.time * 0.25 : this.time;
-    const r = 5 * P;
-    this.room.lights.forEach(({ x, y, c }, i) => {
-      const lit = smooth(0.32, 0.6, noise(t * 0.8 + i * 3.7));
-      if (lit <= 0.02) return;
-      const px = x * P;
-      const py = top + y * P;
-      ctx.globalAlpha = 0.3 * lit;
-      ctx.drawImage(this.lightGlows[c], px + P / 2 - r, py + P / 2 - r, r * 2, r * 2);
-      ctx.globalAlpha = lit;
-      ctx.fillStyle = art.LIGHT_COLOURS[c].on;
-      ctx.fillRect(px, py, P, P);
-    });
-    const { star } = this.room;
-    if (star) {
-      const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
-      const sr = (9 + pulse * 2) * P;
-      ctx.globalAlpha = 0.28 + pulse * 0.12;
-      ctx.drawImage(this.lightGlows[1], star.x * P + P / 2 - sr, top + star.y * P + P / 2 - sr, sr * 2, sr * 2);
-    }
-    ctx.globalAlpha = 1;
-  }
-
   drawRoom(ctx, yS) {
     const { P } = this;
     const { wall, view, win, waterY } = this.room;
@@ -820,20 +763,13 @@ export class World {
       const gw = view.width * P;
       const gh = view.height * P;
       ctx.drawImage(view, gx, gy, gw, gh);
-      // Leaves or snow blowing past outside, drawn small because they're far away.
+      // Leaves blowing past outside, drawn small because they're far away.
       ctx.save();
       ctx.beginPath();
       ctx.rect(gx, gy, gw, gh);
       ctx.clip();
       const t = this.leafTime();
       const scale = Math.max(1, Math.round(P / 2));
-      for (const flake of this.windowSnow || []) {
-        const y = gy + ((flake.y + t * (0.04 + flake.v * 0.05)) % 1) * (gh + 4 * scale) - 2 * scale;
-        const sway = Math.sin(t * (0.6 + flake.sway) + flake.ph) * (2 + flake.sway * 4) * scale;
-        const x = gx + ((((flake.x * gw + t * 2 * scale + sway) % gw) + gw) % gw);
-        ctx.fillStyle = flake.near ? '#ffffff' : 'rgba(232,242,255,.75)';
-        ctx.fillRect(Math.round(x / scale) * scale, Math.round(y / scale) * scale, flake.near ? P : scale, flake.near ? P : scale);
-      }
       for (const leaf of this.windowLeaves || []) {
         const y = gy + ((leaf.y + t * (0.07 + leaf.v * 0.08)) % 1) * (gh + 16 * scale) - 8 * scale;
         const sway = Math.sin(t * (0.8 + leaf.sway) + leaf.ph) * (4 + leaf.sway * 6) * scale;
@@ -843,9 +779,299 @@ export class World {
       ctx.restore();
     }
     ctx.drawImage(wall, 0, top, wall.width * P, wall.height * P);
-    if (this.room.fire) this.drawFire(ctx, top);
     this.drawCandles(ctx, top);
-    if (this.room.lights.length) this.drawLights(ctx, top);
+  }
+
+  // Lake (Christmas) -----------------------------------------------------------------------
+  // The open water in the ice, in room pixels: the boat, where the goldfish lands when it jumps
+  // out of the bowl, and the middle of the screen, where it swims back up.
+  diveHole(w) {
+    const { W, H, P } = this;
+    const fall = H * JUMP.fall;
+    const up = H * JUMP.up;
+    const drop = (art.BOAT.waterline - art.BOAT.bowl.y) * P;
+    const flight = (up + Math.sqrt(up * up + 2 * fall * drop)) / fall;
+    const splash = this.boatX + (this.boatX > W * 0.6 ? -1 : 1) * W * JUMP.out * flight;
+    const hull = (art.BOAT.w / 2) * P;
+    const left = Math.min(this.boatX - hull, splash - 14 * P, W / 2 - 26 * P);
+    const right = Math.max(this.boatX + hull, splash + 14 * P, W / 2 + 26 * P);
+    return { c0: Math.max(0, Math.floor(left / P) - 4), c1: Math.min(w - 1, Math.ceil(right / P) + 4) };
+  }
+
+  // Paints the shore and the ice for this screen, laid out around the title text and the menu and
+  // sound buttons in the top corners.
+  buildLake() {
+    const { W, H, P } = this;
+    const w = Math.ceil(W / P);
+    const waterY = Math.ceil((TITLE_SURFACE * H) / P);
+    const corner = Math.ceil((84 * this.dpr) / P);
+    const text = [
+      ...this.textInRoom(w, waterY),
+      { c0: 0, c1: corner, top: 0, row: corner },
+      { c0: w - corner, c1: w, top: 0, row: corner },
+    ];
+    const hole = this.diveHole(w);
+    const scene = art.christmasLake({ w, waterY, boatAt: this.boatX / P, boatOnRight: this.boatX > W * 0.6, text, hole });
+    // Ice floes bobbing in the open water either side of the boat.
+    const hull = [Math.floor(this.boatX / P - art.BOAT.w / 2) - 2, Math.ceil(this.boatX / P + art.BOAT.w / 2) + 2];
+    const floes = [[hole.c0 + 3, hull[0] - 3], [hull[1] + 3, hole.c1 - 3]].flatMap(([a, b], side) => {
+      const span = b - a;
+      if (span < 9) return [];
+      const count = span > 44 ? 2 : 1;
+      return Array.from({ length: count }, (_, i) => ({
+        c: Math.round(a + span * (count === 1 ? 0.5 : 0.25 + i * 0.5)),
+        w: 5 + Math.round(hash(side * 7 + i + 3) * 4),
+      }));
+    });
+    const stars = Array.from({ length: Math.round((w * waterY) / 600) }, (_, i) => ({
+      x: Math.floor(hash(3300 + i) * w),
+      y: Math.floor(hash(3700 + i) * waterY * 0.7),
+      b: 0.25 + hash(4100 + i) ** 1.6 * 0.75,
+      sp: 0.6 + hash(4500 + i) * 1.8,
+      ph: hash(4900 + i) * Math.PI * 2,
+    }));
+    this.lake = {
+      ...scene,
+      w,
+      waterY,
+      hole,
+      floes,
+      stars,
+      moonSprite: scene.moon ? art.moon(scene.moon.r) : null,
+      wind: scene.chimney && scene.chimney.x < w / 2 ? -1 : 1,
+    };
+  }
+
+  drawLake(ctx, yS) {
+    const { P } = this;
+    const lake = this.lake;
+    const top = Math.round(yS - lake.waterY * P);
+    const t = this.reduced ? this.time * 0.2 : this.time;
+    this.drawStars(ctx, top, t);
+    this.drawAurora(ctx, top, t);
+    if (lake.moon) {
+      const s = lake.moonSprite;
+      ctx.drawImage(s, (lake.moon.x - s.width / 2) * P, top + (lake.moon.y - s.height / 2) * P, s.width * P, s.height * P);
+    }
+    this.drawSleigh(ctx, top);
+    ctx.drawImage(lake.shore, 0, top, lake.shore.width * P, lake.shore.height * P);
+    this.drawGlows(ctx, top, t);
+    this.drawLights(ctx, top, lake.lights, lake.star);
+    this.drawSmoke(ctx, top, t);
+    this.drawSnowfall(ctx, yS, t);
+  }
+
+  // Stars twinkle, each at its own pace; the brightest have a little cross of light.
+  drawStars(ctx, top, t) {
+    const { P } = this;
+    const small = Math.max(1, Math.round(P / 2));
+    for (const s of this.lake.stars) {
+      const a = s.b * (0.6 + 0.4 * Math.sin(t * s.sp + s.ph));
+      const x = s.x * P;
+      const y = top + s.y * P;
+      const size = s.b > 0.6 ? P : small;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = s.b > 0.75 ? '#fffbe8' : '#cfe0ff';
+      ctx.fillRect(x, y, size, size);
+      if (s.b > 0.93) {
+        ctx.globalAlpha = a * 0.4;
+        ctx.fillRect(x - P, y, P, P);
+        ctx.fillRect(x + P, y, P, P);
+        ctx.fillRect(x, y - P, P, P);
+        ctx.fillRect(x, y + P, P, P);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Northern lights: two curtains rippling across the sky, brightest along their lower edge and
+  // fading up through teal into violet, each brightening and dimming along its length.
+  drawAurora(ctx, top, t) {
+    const { P } = this;
+    const { w, waterY } = this.lake;
+    const step = 2;
+    const curtains = [];
+    for (let k = 0; k < 2; k += 1) {
+      const base = waterY * (0.24 + 0.12 * k);
+      for (let c = 0; c < w; c += step) {
+        const glow = smooth(0.3, 0.75, noise(c * 0.016 + t * 0.06 + k * 9.3)) * (k ? 0.7 : 1);
+        if (glow < 0.04) continue;
+        const edge = base + Math.sin(c * 0.03 + t * 0.2 + k * 2) * 4 + Math.sin(c * 0.011 - t * 0.12 + k) * 8;
+        const len = 10 + noise(c * 0.07 + t * 0.3 + k * 4) * 18;
+        curtains.push({ c, edge, len, glow });
+      }
+    }
+    let from = 0;
+    for (const [colour, alpha, share] of [['#7dffbe', 0.26, 0.12], ['#62f0c8', 0.16, 0.3], ['#5ad6e6', 0.09, 0.3], ['#a08cff', 0.045, 0.28]]) {
+      ctx.fillStyle = colour;
+      for (const { c, edge, len, glow } of curtains) {
+        const y0 = Math.round(edge - len * (from + share));
+        const y1 = Math.round(edge - len * from);
+        if (y1 <= y0) continue;
+        ctx.globalAlpha = alpha * glow;
+        ctx.fillRect(c * P, top + y0 * P, step * P, (y1 - y0) * P);
+      }
+      from += share;
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Every so often Santa's sleigh crosses the sky, passing in front of the moon and leaving a
+  // trail of gold sparkles. It flies the other way each time.
+  drawSleigh(ctx, top) {
+    const since = this.time - 5;
+    const cycle = 36;
+    const dur = 12;
+    if (this.reduced || since < 0 || since % cycle >= dur) return;
+    const { W, P } = this;
+    const lake = this.lake;
+    const { sled, deer } = this.sleighArt;
+    const s = Math.max(1, Math.round(P / 2));
+    const team = lake.w > 300 ? 3 : 2;
+    const length = (sled.width / 2 + 3 + team * (deer.width + 2)) * s;
+    const pass = Math.floor(since / cycle);
+    const dir = pass % 2 ? -1 : 1;
+    const mx = lake.moon ? lake.moon.x * P : W / 2;
+    const my = lake.moon ? top + lake.moon.y * P : top + lake.waterY * P * 0.3;
+    const at = (k) => {
+      const x = dir > 0 ? lerp(-length, W + length, k) : lerp(W + length, -length, k);
+      return { x, y: my - (x - mx) * dir * 0.12 };
+    };
+    const k = (since % cycle) / dur;
+    for (let j = 1; j <= 16; j += 1) {
+      const p = at(k - j * 0.006);
+      const twinkle = 0.5 + 0.5 * Math.sin(this.time * 17 + j * 2.3);
+      ctx.globalAlpha = (1 - j / 17) * (0.35 + 0.65 * twinkle);
+      ctx.fillStyle = j % 3 ? '#ffe08a' : '#fff8e0';
+      const px = p.x - dir * (sled.width / 2) * s + (hash(j + pass * 17) - 0.5) * 6 * s;
+      const py = p.y + 3 * s + j * j * 0.06 * s;
+      ctx.fillRect(Math.round(px / s) * s, Math.round(py / s) * s, s, s);
+    }
+    ctx.globalAlpha = 1;
+    const { x, y } = at(k);
+    ctx.save();
+    ctx.translate(Math.round(x / s) * s, Math.round(y / s) * s);
+    ctx.scale(dir, 1);
+    ctx.drawImage(sled, (-sled.width / 2) * s, (-sled.height / 2) * s, sled.width * s, sled.height * s);
+    // The reindeer, each a little higher than the one behind as the team climbs, and the reins
+    // from Santa's hands to the leader.
+    let lead = null;
+    for (let i = 0; i < team; i += 1) {
+      const dx = (sled.width / 2 + 3 + i * (deer.width + 2)) * s;
+      const dy = Math.round((-dx * 0.12) / s + Math.sin(this.time * 7 + i * 1.4) - 3) * s;
+      ctx.drawImage(deer, dx, dy - (deer.height / 2) * s, deer.width * s, deer.height * s);
+      lead = { x: dx + 9 * s, y: dy - (deer.height / 2) * s + 5 * s };
+    }
+    const hand = { x: (sled.width / 2 - 2) * s, y: (-sled.height / 2 + 5) * s };
+    const steps = Math.ceil(Math.hypot(lead.x - hand.x, lead.y - hand.y) / s);
+    ctx.fillStyle = '#070b1d';
+    for (let i = 0; i <= steps; i += 1) {
+      ctx.fillRect(Math.round(lerp(hand.x, lead.x, i / steps) / s) * s, Math.round(lerp(hand.y, lead.y, i / steps) / s) * s, s, s);
+    }
+    ctx.restore();
+  }
+
+  // Lit windows and lanterns throw a warm glow that wavers a little.
+  drawGlows(ctx, top, t) {
+    const { P } = this;
+    this.lake.glows.forEach(({ x, y, r }, i) => {
+      const f = noise(t * 2.2 + i * 5.1);
+      const size = (r + f * 1.5) * P;
+      ctx.globalAlpha = 0.18 + f * 0.08;
+      ctx.drawImage(this.fishGlow, x * P + P / 2 - size, top + y * P + P / 2 - size, size * 2, size * 2);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // Bulbs each fade between dim and lit on their own slow cycle, with a small glow of their
+  // colour; the star on top of the tree glows gently.
+  drawLights(ctx, top, lights, star) {
+    const { P } = this;
+    const t = this.reduced ? this.time * 0.25 : this.time;
+    const r = 5 * P;
+    lights.forEach(({ x, y, c }, i) => {
+      const lit = smooth(0.32, 0.6, noise(t * 0.8 + i * 3.7));
+      if (lit <= 0.02) return;
+      const px = x * P;
+      const py = top + y * P;
+      ctx.globalAlpha = 0.3 * lit;
+      ctx.drawImage(this.lightGlows[c], px + P / 2 - r, py + P / 2 - r, r * 2, r * 2);
+      ctx.globalAlpha = lit;
+      ctx.fillStyle = art.LIGHT_COLOURS[c].on;
+      ctx.fillRect(px, py, P, P);
+    });
+    if (star) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+      const sr = (9 + pulse * 2) * P;
+      ctx.globalAlpha = 0.28 + pulse * 0.12;
+      ctx.drawImage(this.lightGlows[1], star.x * P + P / 2 - sr, top + star.y * P + P / 2 - sr, sr * 2, sr * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Smoke curling up from the cabin's chimney and drifting off toward the edge of the screen.
+  drawSmoke(ctx, top, t) {
+    const chimney = this.lake.chimney;
+    if (!chimney) return;
+    const { P } = this;
+    ctx.fillStyle = '#c4cee2';
+    for (let i = 0; i < 7; i += 1) {
+      const age = (t * 0.14 + i / 7) % 1;
+      const size = Math.round(2 + age * 4);
+      const x = chimney.x + Math.sin(t * 0.7 + i * 2.1) * 1.2 + age * age * 16 * this.lake.wind - size / 2;
+      const y = chimney.y - age * 30 - size / 2;
+      ctx.globalAlpha = 0.3 * (1 - age) * Math.min(1, age * 8);
+      ctx.fillRect(Math.round(x) * P, top + Math.round(y) * P, size * P, size * P);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Snow falling over everything above the water, gone where it lands on the ice. It moves with
+  // the scenery when the camera dives.
+  drawSnowfall(ctx, yS, t) {
+    const { W, H, P } = this;
+    const span = TITLE_SURFACE * H;
+    const sky = yS - span;
+    const small = Math.max(1, Math.round(P / 2));
+    for (const f of this.snowfall) {
+      const speed = (f.near ? 20 : 11) * P * (0.7 + f.v * 0.6);
+      const y = sky + ((f.y * span + t * speed) % span);
+      if (y < 0 || y > yS - 3 * P) continue;
+      const sway = Math.sin(t * (0.5 + f.sway * 0.8) + f.ph) * (3 + f.sway * 5) * P;
+      const x = (((f.x * W + sway + t * 3 * P) % W) + W) % W;
+      const size = f.near ? P : small;
+      ctx.fillStyle = f.near ? 'rgba(255,255,255,.9)' : 'rgba(214,228,255,.55)';
+      ctx.fillRect(Math.round(x / size) * size, Math.round(y / size) * size, size, size);
+    }
+  }
+
+  // The ice over the lake, and floes riding the swell in the hole.
+  drawIce(ctx, yS) {
+    const { P } = this;
+    const lake = this.lake;
+    const top = Math.round(yS - lake.waterY * P) + lake.iceTop * P;
+    ctx.drawImage(lake.ice, 0, top, lake.ice.width * P, lake.ice.height * P);
+    for (const { c, w } of lake.floes) {
+      const y = Math.round(yS / P + this.swell(c * P)) * P;
+      const left = (c - Math.floor(w / 2)) * P;
+      ctx.fillStyle = '#f4faff';
+      ctx.fillRect(left + P, y - P, (w - 2) * P, P);
+      ctx.fillStyle = '#cdeaf6';
+      ctx.fillRect(left, y, w * P, P);
+      ctx.fillStyle = 'rgba(160,214,236,.55)';
+      ctx.fillRect(left, y + P, w * P, P);
+    }
+  }
+
+  // How far the swell lifts the water at screen column `x`, in pixel rows.
+  swell(x) {
+    return Math.sin((x * 0.012) / this.dpr + this.time * 0.9) * 2.6 + Math.sin((x * 0.031) / this.dpr - this.time * 1.4) * 1.5;
+  }
+
+  // The water's colour at depth `m`, darkened near the surface at night.
+  waterColor(m) {
+    const color = waterRGB(m);
+    return this.night ? mix(color, NIGHT_WATER, 0.45 * (1 - smooth(0, 500, m))) : color;
   }
 
   // Shine on the tank's front glass, brightest at the rim and gone a little way under the surface.
@@ -878,12 +1104,11 @@ export class World {
   drawWaves(ctx, yS) {
     const { W, P } = this;
     const step = P * 2;
-    const t = this.time;
     const bottom = yS + 12 * P;
+    const water = rgb(this.waterColor(2));
     for (let x = 0; x < W; x += step) {
-      const raw = Math.sin(x * 0.012 / this.dpr + t * 0.9) * 2.6 + Math.sin(x * 0.031 / this.dpr - t * 1.4) * 1.5;
-      const yw = Math.round(yS / P + raw) * P;
-      ctx.fillStyle = rgb(waterRGB(2));
+      const yw = Math.round(yS / P + this.swell(x)) * P;
+      ctx.fillStyle = water;
       ctx.fillRect(x, yw, step, bottom - yw);
       ctx.fillStyle = 'rgba(236,255,250,.9)';
       ctx.fillRect(x, yw, step, P);
@@ -891,17 +1116,21 @@ export class World {
   }
 
   drawRays(ctx, yS) {
-    const alpha = 0.13 * (1 - smooth(120, 330, this.y2m(this.H * 0.4)));
+    const alpha = (this.night ? 0.09 : 0.13) * (1 - smooth(120, 330, this.y2m(this.H * 0.4)));
     if (alpha <= 0.002) return;
     const { W, H, P } = this;
     const row = P * 4;
+    const tint = this.night ? '200,225,255' : '232,255,240';
+    const hole = this.lake && this.lake.hole;
     for (let i = 0; i < 6; i += 1) {
       const x0 = W * (0.08 + i * 0.17) + Math.sin(this.time * 0.25 + i) * 18 * this.dpr;
+      // Under the ice, light only gets in through the hole.
+      if (hole && (x0 < hole.c0 * P || x0 > hole.c1 * P)) continue;
       const start = Math.max(0, yS);
       for (let y = start; y < Math.min(H, yS + 300 * this.ppm); y += row) {
         const d = y - yS;
         const fade = 1 - d / (300 * this.ppm);
-        ctx.fillStyle = `rgba(232,255,240,${alpha * fade})`;
+        ctx.fillStyle = `rgba(${tint},${alpha * fade})`;
         ctx.fillRect(Math.round((x0 - d * 0.16) / P) * P, y, Math.round((26 * P + d * 0.1) / P) * P, row);
       }
     }
@@ -924,7 +1153,7 @@ export class World {
       const m = this.y2m(y + rowPx / 2);
       if (m < 30) continue;
       const row = Math.round((y + scroll) / rowPx);
-      const color = waterRGB(m);
+      const color = this.waterColor(m);
       const lift = smooth(1500, 5000, m) * (parallax < 1 ? 16 : 7);
       ctx.fillStyle = rgb(mix(color, [lift, lift + 3, lift + 10], darken));
       const left = Math.round((this.wallWidth(m, row, 3.1 + parallax) * widen) / P) * P;
@@ -956,6 +1185,8 @@ export class World {
         const sway = Math.sin(this.time * 0.9 + s * 0.42 + c) * s * 0.26 * P;
         const x = Math.round((baseX + lean + sway) / P) * P;
         const y = y0 - s * 2 * P;
+        // Kelp stops short of the surface (and of the ice, on the lake).
+        if (y < this.m2y(0) + 10 * P) break;
         ctx.fillRect(x, y, P * 2, P * 2);
         if (s % 3 === 1 && s < segments - 1) ctx.fillRect(x + (s % 2 ? -P * 2 : P * 2), y, P * 2, P);
       }
@@ -1278,15 +1509,23 @@ export class World {
 
   // A few leaves riding the swell before they sink.
   drawFloatingLeaves(ctx, yS) {
-    const { W, P } = this;
+    const { W, H, P } = this;
     const t = this.leafTime();
-    const span = W + 40 * P;
-    for (const leaf of this.floatLeaves) {
-      const x = ((leaf.x * span + t * (3 + leaf.v * 5) * P) % span) - 20 * P;
-      const raw = Math.sin(x * 0.012 / this.dpr + this.time * 0.9) * 2.6 + Math.sin(x * 0.031 / this.dpr - this.time * 1.4) * 1.5;
-      const slope = Math.cos(x * 0.012 / this.dpr + this.time * 0.9) * 0.25;
-      this.drawLeaf(ctx, leaf, x, Math.round(yS / P + raw) * P - 2 * P, { tilt: slope + (leaf.ph - Math.PI) * 0.15 });
+    // On the lake they only float in the hole, coming and going under the ice at either end.
+    const [from, to] = this.lake ? [this.lake.hole.c0 * P, (this.lake.hole.c1 + 1) * P] : [0, W];
+    const span = to - from + 40 * P;
+    if (this.lake) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(from, 0, to - from, H);
+      ctx.clip();
     }
+    for (const leaf of this.floatLeaves) {
+      const x = from + ((leaf.x * span + t * (3 + leaf.v * 5) * P) % span) - 20 * P;
+      const slope = Math.cos(x * 0.012 / this.dpr + this.time * 0.9) * 0.25;
+      this.drawLeaf(ctx, leaf, x, Math.round(yS / P + this.swell(x)) * P - 2 * P, { tilt: slope + (leaf.ph - Math.PI) * 0.15 });
+    }
+    if (this.lake) ctx.restore();
   }
 
   // Sunken leaves sway down through the shallows and fade out before the dark water.

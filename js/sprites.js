@@ -1150,23 +1150,24 @@ export function dressBoatForThanksgiving({ front }) {
 
 // Christmas ------------------------------------------------------------------------------
 
-// Christmas Eve in the bowl's living room, lit by its own lights: dark green wallpaper, a pine
-// garland of bulbs along the ceiling, a decorated tree, a long mantel over a fireplace hung with
-// stockings, and a window onto a snowy night. The bulbs, the fire, the star and the snow outside
-// move live (world.js); everything else is painted once per screen size. The room is darker than
-// Thanksgiving's, so the title text turns light (style.css, [data-theme="christmas"]).
+// Christmas Eve on a frozen lake. Above the water there's a night sky, snowy mountains, a pine
+// forest along the far shore, a decorated tree and a log cabin with its lights on. The lake is
+// frozen over except for a hole around the boat, which is where the goldfish dives in. The stars,
+// northern lights, moon, sleigh, falling snow, bulbs, lanterns and chimney smoke move live
+// (world.js); the shore and the ice are painted once per screen size. The sky is dark, so the
+// title text turns light (style.css, [data-theme="christmas"]).
 const XMAS = {
-  wallTop: [16, 40, 30], wallLow: [34, 76, 54],
-  trim: '#e9dcc0', trimShade: '#b5a37c',
-  wood: '#4e2c18', woodLight: '#7c4c2a', woodDark: '#2a160c', woodEdge: '#a0703f',
-  curtain: '#9e1d2b', curtainLight: '#c4313f', curtainDark: '#621019',
-  brass: '#d8a843', brassDark: '#8a6420',
   pine: '#1d5233', pineDark: '#113420', pineLight: '#2f7346', pineTip: '#56a06a',
-  bricks: ['#7c3427', '#8c3e2d', '#6a2b20', '#82392a'], mortar: '#3a1a14',
-  stone: '#a8977c', stoneLight: '#c4b496', stoneDark: '#7e705c',
-  red: '#d0283a', redDark: '#8e1420', gold: '#f2c14e', goldLight: '#ffe08a',
+  gold: '#f2c14e', goldLight: '#ffe08a',
+  snow: '#eef4fc', snowTop: '#f8fbff', snowShade: '#c3d3ec', snowDeep: '#93abd4', sparkle: '#ffffff',
+  log: '#76462a', logShade: '#5a341c', logSeam: '#2e180c', logEnd: '#b48452',
+  frame: '#3a2010', lit: '#ffcf6a', litBright: '#fff0b8', muntin: '#9a6a32',
+  stone: '#6e6862', stoneDark: '#4e4842',
+  red: '#d0283a', redDark: '#8e1420', coal: '#1e1e2a', carrot: '#f08a24', carrotTip: '#c8601a',
+  stick: '#5a3a1a', icicle: '#d8f0ff', cream: '#fff8f0',
+  bankTop: '#d3dff3', bank: '#b7c7e4', bankShade: '#9aadd4',
 };
-export const XMAS_WALL = { top: XMAS.wallTop, low: XMAS.wallLow };
+export const XMAS_SKY = { top: [8, 13, 38], low: [52, 64, 116] };
 
 // The four bulb colours: lit, unlit, and the rgb of the glow. world.js twinkles them.
 export const LIGHT_COLOURS = [
@@ -1201,163 +1202,216 @@ const grain = (x, y) => {
   return s - Math.floor(s);
 };
 
-const XMAS_GARLAND_ROWS = 20; // the ceiling garland and its bulbs hang this far down
-const SHELF_ROWS = 4;
+const BANK_ROWS = 6; // the far shore's snow rises about this far above the water
+const ICE_ABOVE = 26; // the ice's canvas starts this far above the water, for what stands on it,
+const ICE_BELOW = 44; // and reaches this far below it, for the shadow under the ice
 
-// The view out of the window: a snowy night with a moon, pines on the hills and a cabin with its
-// lights on, painted at the size of the glass. Snow falls across it live.
-export function snowyView(w, h) {
-  const canvas = newCanvas(w, h);
+// The full moon with a soft halo, `r` pixels from its middle to its edge.
+export function moon(r) {
+  const halo = r + 7;
+  const size = halo * 2;
+  const canvas = newCanvas(size, size);
   const ctx = canvas.getContext('2d');
-  const fill = (color, x, y, cw = 1, ch = 1) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, cw, ch);
-  };
-  for (let y = 0; y < h; y += 2) fill(rgbText(blend([10, 18, 46], [48, 64, 112], Math.min(1, y / (h * 0.72)))), 0, y, w, 2);
-  for (let i = 0; i < Math.round((w * h) / 60); i += 1) {
-    fill(i % 3 ? 'rgba(220,232,255,.5)' : '#f2f6ff', Math.floor(grain(i, 1) * w), Math.floor(grain(i, 2) * h * 0.55));
-  }
-  const mx = w * 0.72;
-  const my = h * 0.2;
-  const mr = Math.max(3, Math.min(5, Math.round(w / 9)));
-  for (let y = 0; y < h * 0.5; y += 1) {
-    for (let x = 0; x < w; x += 1) {
-      if (inCircle(x, y, mx, my, mr)) fill('#f3edd2', x, y);
-      else if (inCircle(x, y, mx, my, mr + 2)) fill('rgba(244,236,200,.16)', x, y);
+  const craters = [[-0.35, -0.15, 0.28], [0.3, 0.32, 0.2], [0.05, -0.52, 0.14], [-0.22, 0.5, 0.12], [0.48, -0.14, 0.1]];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const dx = x + 0.5 - halo;
+      const dy = y + 0.5 - halo;
+      const d = Math.hypot(dx, dy);
+      let colour = null;
+      if (d <= r) {
+        colour = '#f6f1dc';
+        if (craters.some(([cx, cy, cr]) => Math.hypot(dx - cx * r, dy - cy * r) <= cr * r)) colour = '#ddd5b8';
+        else if (d > r - 1.3 && dx + dy > 0) colour = '#e4dcc2';
+      } else if (d <= r + 1.8) colour = 'rgba(246,241,220,.28)';
+      else if (d <= r + 4.2) colour = 'rgba(214,224,255,.13)';
+      else if (d <= halo) colour = 'rgba(214,224,255,.06)';
+      if (colour) {
+        ctx.fillStyle = colour;
+        ctx.fillRect(x, y, 1, 1);
+      }
     }
-  }
-  fill('#d8cfae', Math.round(mx), Math.round(my), 1, 1);
-  fill('#d8cfae', Math.round(mx - 2), Math.round(my + 1), 1, 1);
-  // Far hills in blue shadow, with snowy pines along them.
-  const hill = (x) => Math.round(h * 0.6 + Math.sin(x * 0.15) * 1.5 + Math.sin(x * 0.05 + 2) * 2.5);
-  for (let x = 0; x < w; x += 1) {
-    fill('#8fa3c4', x, hill(x), 1, h - hill(x));
-    fill('#b8c8e0', x, hill(x), 1, 1);
-  }
-  for (let i = 0, cx = 2; cx < w + 2; i += 1, cx += 5 + ((i * 7) % 4)) {
-    const th = 5 + ((i * 3) % 4);
-    const foot = hill(cx) + 2;
-    for (let r = 0; r < th; r += 1) {
-      const half = Math.floor(r / 2);
-      fill('#1e3550', cx - half, foot - th + r, half * 2 + 1, 1);
-      if (r === 0 || (r % 2 === 0 && r < th - 1)) fill('#e8f0fa', cx - half, foot - th + r, 1, 1);
-    }
-  }
-  // Near snow, and a cabin with its windows lit.
-  const near = (x) => Math.round(h * 0.82 + Math.sin(x * 0.11 + 1) * 1.4);
-  if (w >= 28) {
-    const cx = Math.round(w * 0.24);
-    const ground = near(cx);
-    fill('#4a2c1c', cx - 4, ground - 5, 9, 5);
-    fill('#ffcf6a', cx - 2, ground - 4, 2, 2);
-    fill('#ffcf6a', cx + 2, ground - 4, 1, 2);
-    fill('#e8f0fa', cx - 5, ground - 6, 11, 1);
-    fill('#e8f0fa', cx - 4, ground - 7, 9, 1);
-    fill('#d0dcec', cx - 3, ground - 8, 7, 1);
-    fill('#5a3a2a', cx + 2, ground - 10, 2, 3);
-    fill('rgba(255,207,106,.18)', cx - 4, ground, 9, 1);
-  }
-  for (let x = 0; x < w; x += 1) {
-    fill('#e8eff8', x, near(x), 1, h - near(x));
-    fill('#c4d2e6', x, near(x) + 2 + (x % 3 === 0 ? 1 : 0), 1, 1);
   }
   return canvas;
 }
 
-// Where the tree goes: as tall as it can stand (up to 72 rows) on the side of the room away from
-// the boat, with its star below whatever text is above it.
-function placeTree({ w, rimTop, text, boatAt, side }) {
-  const foot = rimTop - 1;
-  const boat = [boatAt - BOAT.w / 2 - 2, boatAt + BOAT.w / 2 + 2];
-  const ideal = side < 0 ? w * 0.1 : w * 0.9;
-  const centres = Array.from({ length: w }, (_, c) => c)
-    .filter((c) => (side < 0 ? c < boatAt : c > boatAt))
-    .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
-  for (let height = Math.min(72, foot - XMAS_GARLAND_ROWS - 6); height >= 22; height -= 2) {
-    const half = Math.round(height * 0.34);
-    for (const cx of centres) {
-      const x0 = cx - half - 1;
-      const x1 = cx + half + 1;
-      if (x0 < 2 || x1 > w - 3 || (x1 >= boat[0] && x0 <= boat[1])) continue;
-      if (foot - height >= Math.max(XMAS_GARLAND_ROWS + 4, reach(text, x0 - 2, x1 + 2) + 3)) return { cx, foot, height, half };
-    }
-  }
-  return null;
+// Santa's sleigh and a reindeer, both facing right, in silhouette: they're only ever seen
+// against the night sky and the moon. world.js harnesses a few reindeer ahead of the sleigh.
+const SLEIGH_ROWS = [
+  '........##.........',
+  '.......####........',
+  '......#####........',
+  '.##...######.......',
+  '####..#######......',
+  '#####.########..##.',
+  '##################.',
+  '.#################.',
+  '..################.',
+  '...##############..',
+  '....#.........#...#',
+  '...###############.',
+];
+const DEER_ROWS = [
+  '...........#.#',
+  '..........#.#.',
+  '..........##..',
+  '.........#####',
+  '.#######.##...',
+  '##########....',
+  '.#########....',
+  '.#.#.....##...',
+  '#...#......##.',
+];
+export function sleigh(colour = '#070b1d') {
+  return { sled: paint(SLEIGH_ROWS, { '#': colour }), deer: paint(DEER_ROWS, { '#': colour }) };
 }
 
-// Where the window goes: across the room from the tree, high on the wall, under the text and clear
-// of the bowl. Its curtains reach 11 columns past each side.
-function placeWindow({ w, waterY, top, text, boatAt, tree }) {
-  const bowl = [boatAt - BOAT.bowl.r - 3, boatAt + BOAT.bowl.r + 3];
-  const bowlTop = waterY - (BOAT.waterline - BOAT.bowl.y) - BOAT.bowl.r - 3;
-  const ideal = tree && tree.cx > w / 2 ? w * 0.14 : w * 0.86;
-  const treeSpan = tree && [tree.cx - tree.half - 2, tree.cx + tree.half + 2];
-  const centres = Array.from({ length: w }, (_, c) => c).sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
-  for (const gap of [16, 8]) {
-    for (let ww = Math.min(60, Math.max(34, Math.round(w * 0.15))); ww >= 30; ww -= 2) {
-      for (const cx of centres) {
-        const x = Math.round(cx - ww / 2);
-        const x0 = x - 11;
-        const x1 = x + ww + 11;
-        if (x0 < 1 || x1 > w - 2 || (treeSpan && x1 >= treeSpan[0] && x0 <= treeSpan[1])) continue;
-        let bottom = top - gap;
-        if (x + ww >= bowl[0] && x <= bowl[1]) bottom = Math.min(bottom, bowlTop);
-        const ceiling = Math.max(XMAS_GARLAND_ROWS + 4, reach(text, x0, x1) + 7);
-        const wh = Math.min(Math.round(ww * 1.25), bottom - ceiling);
-        if (wh >= 30) return { x, y: bottom - wh, w: ww, h: wh };
+// How many rows each column has above `base` before it would reach the title text. Each column
+// gives way to its neighbours too, so what's painted under the text slopes down to clear it
+// instead of stepping.
+function headroom(text, w, base, slope = 1) {
+  const room = Array.from({ length: w }, (_, c) => base - (reach(text, c, c) + 3));
+  for (let c = 1; c < w; c += 1) room[c] = Math.min(room[c], room[c - 1] + slope);
+  for (let c = w - 2; c >= 0; c -= 1) room[c] = Math.min(room[c], room[c + 1] + slope);
+  return room;
+}
+
+// A range of peaks standing on `base`, lit on the side facing the moon, with snow above a line
+// `snowLine` of the way up. Each peak is kept low enough to stay under the title text.
+function mountains(ctx, { w, base, maxH, room, moonSide, seed, colours, snowLine }) {
+  const peaks = [];
+  const count = Math.max(3, Math.round(w / 44));
+  for (let i = 0; i < count; i += 1) {
+    const px = Math.round(((i + 0.15 + grain(i, seed) * 0.7) / count) * w);
+    const s = 0.42 + grain(i, seed + 1) * 0.65;
+    let ph = maxH * (0.36 + grain(i, seed + 2) * 0.64);
+    const spread = Math.ceil(ph / s);
+    for (let c = Math.max(0, px - spread); c <= Math.min(w - 1, px + spread); c += 1) {
+      ph = Math.min(ph, room[c] + Math.abs(c - px) * s);
+    }
+    if (ph >= 6) peaks.push({ px, s, ph: Math.round(ph) });
+  }
+  for (let c = 0; c < w; c += 1) {
+    let peak = null;
+    let height = 0;
+    for (const p of peaks) {
+      const ph = p.ph - Math.abs(c - p.px) * p.s;
+      if (ph > height) {
+        height = ph;
+        peak = p;
       }
     }
+    if (!peak || height < 1) continue;
+    const ridge = Math.round(base - height + grain(c, seed + 3) * 1.4);
+    const lit = c === peak.px || Math.sign(c - peak.px) === moonSide;
+    const snowTo = Math.round(base - peak.ph * (1 - snowLine) + (grain(c, seed + 4) - 0.5) * 3);
+    ctx.fillStyle = lit ? colours.lit : colours.shade;
+    ctx.fillRect(c, ridge, 1, base - ridge + 1);
+    if (snowTo > ridge) {
+      ctx.fillStyle = lit ? colours.snowLit : colours.snowShade;
+      ctx.fillRect(c, ridge, 1, snowTo - ridge);
+    }
   }
-  return null;
+}
+const FAR_PEAKS = { lit: '#3c4c84', shade: '#2d3a68', snowLit: '#aebde4', snowShade: '#7888b8' };
+const NEAR_HILLS = { lit: '#2a3964', shade: '#1f2b50', snowLit: '#cbd7f0', snowShade: '#8e9fca' };
+
+const PINES = {
+  far: { light: '#2b4068', body: '#21324f', dark: '#18253e', snow: '#9cb0d6', trunk: '#141c30' },
+  near: { light: '#27564f', body: '#1b4040', dark: '#122e31', snow: '#d2dff2', trunk: '#1c1612' },
+  lit: { light: XMAS.pineLight, body: XMAS.pine, dark: XMAS.pineDark, snow: XMAS.snow, trunk: '#4a2c18' },
+};
+
+// A snowy pine `height` rows from its tip to the ground, its boughs in tiers. Snow lies on the top
+// pixel or two of each column wherever nothing hangs over it, and the side facing the moon is lit.
+// With `lights`, bulbs go into the boughs and a star on top.
+function pine(ctx, { cx, foot, height, colours, litSide, lights = null }) {
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  const trunk = Math.max(1, Math.round(height * 0.12));
+  const crown = height - trunk;
+  const top = foot - height + 1;
+  const tiers = crown < 9 ? 2 : crown < 18 ? 3 : 4;
+  const half = Math.max(1.5, crown * 0.34);
+  const firstRow = new Map();
+  const boughs = [];
+  fill(colours.trunk, cx, foot - trunk + 1, 1, trunk + 1);
+  for (let y = top; y <= foot - trunk; y += 1) {
+    const k = (y - top + 1) / crown;
+    const inTier = (k * tiers) % 1 || 1;
+    const hw = Math.round(half * k * (0.5 + 0.5 * inTier));
+    for (let x = cx - hw; x <= cx + hw; x += 1) {
+      if (!firstRow.has(x)) firstRow.set(x, y);
+      const u = ((x - cx) / Math.max(1, hw)) * litSide;
+      const depth = y - firstRow.get(x);
+      let colour = u > 0.3 ? colours.light : u < -0.45 ? colours.dark : colours.body;
+      if (depth === 0 || (depth === 1 && hw > 2 && grain(x, y) > 0.45)) colour = colours.snow;
+      else boughs.push([x, y]);
+      fill(colour, x, y);
+    }
+  }
+  if (!lights) return;
+  boughs.filter(([x, y]) => y > top + 2 && (x * 3 + y * 5) % 11 === 0).forEach(([x, y]) => {
+    const c = (lights.length + x) % LIGHT_COLOURS.length;
+    fill(LIGHT_COLOURS[c].off, x, y);
+    lights.push({ x, y, c });
+  });
+  fill('#ffd34e', cx, top - 1);
 }
 
-// Decides where everything goes. The mantel rises as high as it can (30 rows above the water)
-// while its widest gap still fits the gingerbread house and its candles under whatever is above.
-function planChristmas({ w, waterY, boatAt, boatOnRight, text }) {
-  const rimTop = waterY - 12;
-  const tree = placeTree({ w, rimTop, text, boatAt, side: boatOnRight ? -1 : 1 });
-  const house = MANTEL.house;
-  const centreRow = house.width + 2 * redCandle().width + 2 * DISH_GAP;
-  const textBottom = reach(text, 0, w);
-  let plan = null;
-  for (let rise = Math.max(15, Math.min(30, waterY - textBottom - 3)); rise >= 15; rise -= 1) {
-    const top = waterY - rise;
-    const base = top + 1;
-    const win = placeWindow({ w, waterY, top, text, boatAt, tree });
-    const half = rise < 24 ? BOAT.w / 2 + 2 : BOAT.bowl.r + 2;
-    const boatSpan = [Math.round(boatAt - half), Math.round(boatAt + half)];
-    const treeSpan = tree ? [tree.cx - tree.half - 1, tree.cx + tree.half + 1] : [-9, -9];
-    const above = [...text];
-    if (win) above.push({ c0: win.x - 11, c1: win.x + win.w + 11, row: win.y + win.h + 3 });
-    const caps = Array.from({ length: w }, (_, c) => (
-      c < 1 || c > w - 2 || (c >= boatSpan[0] && c <= boatSpan[1]) || (c >= treeSpan[0] && c <= treeSpan[1]) ? null : base - reach(above, c, c)));
-    let main = findRun(caps, w, redCandle().height + FLAME_ROWS, centreRow);
-    if (main) main.candles = true;
-    else if (rise === 15) main = findRun(caps, w, house.height, house.width);
-    if (main) main.maxH = Math.min(...caps.slice(main.l, main.r + 1));
-    const segments = [];
-    caps.forEach((maxH, c) => {
-      if (maxH === null || (main && c >= main.l && c <= main.r)) return;
-      const last = segments[segments.length - 1];
-      if (last && last.r === c - 1 && last.maxH === maxH) last.r = c;
-      else segments.push({ l: c, r: c, maxH });
-    });
-    plan = { rimTop, top, base, win, tree, boatSpan, treeSpan, segments, main };
-    if (main) break;
+// The far shore: two rows of snowy pines, the back one smaller and bluer with distance.
+function forest(ctx, { w, waterY, room, moonSide }) {
+  const rows = [
+    { foot: waterY - BANK_ROWS - 1, min: 6, spread: 7, gap: [3, 3], colours: PINES.far, seed: 61 },
+    { foot: waterY - BANK_ROWS + 2, min: 8, spread: 9, gap: [5, 6], colours: PINES.near, seed: 67 },
+  ];
+  for (const row of rows) {
+    for (let cx = 1 + Math.floor(grain(row.seed, 1) * 4), i = 0; cx < w; i += 1) {
+      let height = Math.round(row.min + grain(i, row.seed) * row.spread);
+      const hw = Math.ceil(height * 0.32);
+      for (let c = Math.max(0, cx - hw); c <= Math.min(w - 1, cx + hw); c += 1) {
+        height = Math.min(height, room[c] - (waterY - row.foot));
+      }
+      if (height >= 5) pine(ctx, { cx, foot: row.foot, height, colours: row.colours, litSide: moonSide });
+      cx += row.gap[0] + Math.floor(grain(i, row.seed + 1) * row.gap[1]);
+    }
   }
-  return plan;
 }
 
-// A red taper with a sprig of holly, in a brass holder. Its flame is drawn live.
-const redCandle = () => Object.assign(paint([
-  '.k..',
-  ...Array(8).fill('.Rr.'),
-  'GgRG',
-  '.BB.',
-  'bBBb',
-  'BBBB',
-], { k: '#3a2a1a', R: '#c8202e', r: '#8e1420', G: '#2f7a45', g: '#1d5233', B: '#d0a040', b: '#8a6420' }), { isCandle: true });
+// The snowbank along the far shore, in front of the forest and behind the ice. It's in the
+// forest's shadow, a shade dimmer than the ice, so the hole in the ice shows.
+function bank(ctx, { w, waterY, h }) {
+  for (let c = 0; c < w; c += 1) {
+    const top = waterY - BANK_ROWS + Math.round(Math.sin(c * 0.09) * 0.8 + Math.sin(c * 0.021 + 1.7) * 1.3);
+    ctx.fillStyle = XMAS.bankTop;
+    ctx.fillRect(c, top, 1, 1);
+    ctx.fillStyle = XMAS.bank;
+    ctx.fillRect(c, top + 1, 1, 2);
+    ctx.fillStyle = XMAS.bankShade;
+    ctx.fillRect(c, top + 3, 1, h - top - 3);
+    if (grain(c, 13) > 0.9) {
+      ctx.fillStyle = XMAS.snowShade;
+      ctx.fillRect(c, top + 1 + Math.floor(grain(c, 14) * 3), 1, 1);
+    }
+  }
+}
 
+// Snow heaped against the foot of something standing from column `l` to `r`.
+function drift(ctx, l, r, foot) {
+  for (let x = l; x <= r; x += 1) {
+    const edge = Math.min(x - l, r - x);
+    const tall = Math.min(3, 1 + Math.floor(edge / 2)) - (grain(x, foot) > 0.7 ? 1 : 0);
+    if (tall <= 0) continue;
+    ctx.fillStyle = XMAS.snow;
+    ctx.fillRect(x, foot - tall + 1, 1, tall + 1);
+    ctx.fillStyle = XMAS.snowTop;
+    ctx.fillRect(x, foot - tall + 1, 1, 1);
+  }
+}
+
+const ORNAMENTS = [['#d0283a', '#ff8a8a'], ['#f2c14e', '#fff1b0'], ['#3d7be0', '#a8cbff'], ['#d9e4ec', '#ffffff']];
 const PRESENT_COLOURS = [
   ['#c8202e', '#8e1420', '#ffd34e'],
   ['#2f8a4f', '#1d5a34', '#fff8f0'],
@@ -1365,256 +1419,11 @@ const PRESENT_COLOURS = [
   ['#f2c14e', '#b8862a', '#c8202e'],
   ['#f4f0e8', '#c9c2b4', '#2f8a4f'],
 ];
-const smallPresent = ([C, c, r]) => paint([
-  '.r...r.',
-  '..rrr..',
-  'CCCrCCc',
-  'CCCrCCc',
-  'rrrrrrr',
-  'CCCrCCc',
-  'CCCrCCc',
-], { C, c, r });
-
-// What stands on the mantel. The gingerbread house goes in the middle, between two candles.
-const MANTEL = {
-  house: paint([
-    '.........W.........',
-    '........WrW........',
-    '.......WrprW.......',
-    '......WrrrrrW......',
-    '.....WrgrrrprW.....',
-    '....WrrrrrrrrrW....',
-    '...WrprrrgrrrprW...',
-    '..WWWWWWWWWWWWWWW..',
-    '...dDDDDDDDDDDDd...',
-    '...dDYYDDDDDYYDd...',
-    '...dDYYDWWWDYYDd...',
-    '...dDDDDoooDDDDd...',
-    '...dDpDDoooDDgDd...',
-    '...dDDDDooYDDDDd...',
-    '..WWWWWWWWWWWWWWW..',
-  ], { W: '#fff8f0', r: '#8a4a22', p: '#ff7aa8', g: '#4ac060', D: '#c07a3a', d: '#7a4420', Y: '#ffd46a', o: '#6a3418' }),
-  poinsettia: paint([
-    '....R.R....',
-    '.R..RRR..R.',
-    '.RRRrYrRRR.',
-    '..RrYYYrR..',
-    '.RRRrYrRRR.',
-    'GG.RRRRR.GG',
-    '.GGG.R.GGG.',
-    '..PPPPPPP..',
-    '..PpPPPpP..',
-    '...PPPPP...',
-  ], { R: '#d8283a', r: '#a01828', Y: '#f2d04a', G: '#2f7a45', P: '#d8a843', p: '#a87a28' }),
-  snowGlobe: paint([
-    '...ggg...',
-    '.ggbbbgg.',
-    '.gbbTbsg.',
-    'gbsTTTbbg',
-    'gbTTTTTsg',
-    'gbsbtbbbg',
-    '.gWWWWWg.',
-    '.BBBBBBB.',
-    'BkBBBBBkB',
-    'BBBBBBBBB',
-  ], { g: '#bfe3ef', b: '#4f86a8', s: '#ffffff', T: '#2f7a45', t: '#5a3a1a', W: '#f4f8ff', B: '#8a5530', k: '#5a3418' }),
-  nutcracker: paint([
-    '..KKK..',
-    '..KKK..',
-    '..KKK..',
-    '.yYYYy.',
-    '..fff..',
-    '..efe..',
-    '..WWW..',
-    '.RRRRR.',
-    'yRRyRRy',
-    '.RRyRR.',
-    '.RRyRR.',
-    '.KKKKK.',
-    '.BB.BB.',
-    '.BB.BB.',
-    '.BB.BB.',
-    '.KK.KK.',
-    'ggggggg',
-  ], { K: '#1a1418', y: '#d8a843', Y: '#ffd86a', f: '#f0c8a0', e: '#1a1418', W: '#f4f0e8', R: '#c8202e', B: '#2a4a9a', g: '#d8a843' }),
-  cookies: paint([
-    '.........ggg',
-    '.........WWg',
-    '.........WWg',
-    '..cCc....WWg',
-    '.cCdCc...WWg',
-    'cCcCcCc..WWg',
-    'PPPPPPPP.ggg',
-    '.pppppp.....',
-  ], { g: '#cfe7ea', W: '#fbfbf6', C: '#c8863a', c: '#a86a2a', d: '#4a2a18', P: '#f6f3ea', p: '#c9c4b4' }),
-  candyJar: paint([
-    '.R.W.R.',
-    '.W.R.W.',
-    '.R.W.R.',
-    'ggggggg',
-    'gWRWRWg',
-    'gRWRWRg',
-    'gWRWRWg',
-    'gRWRWRg',
-    '.ggggg.',
-  ], { g: '#cfe7ea', R: '#d8283a', W: '#fff8f0' }),
-  lantern: paint([
-    '...K...',
-    '..K.K..',
-    '.KKKKK.',
-    '.KyYyK.',
-    '.KYWYK.',
-    '.KYWYK.',
-    '.KyYyK.',
-    '.KKKKK.',
-    'KKKKKKK',
-  ], { K: '#1e1a1a', Y: '#ffd46a', y: '#e8a83a', W: '#fff4c4' }),
-};
-
-const STOCKING_ROWS = [
-  'WWWWW..',
-  'WwWwW..',
-  '.SSS...',
-  '.sss...',
-  '.SSS...',
-  '.sss...',
-  '.SSS...',
-  '.SSSS..',
-  '.SSSSss',
-  '.SSSSss',
-  '..SSSs.',
-];
-const STOCKING_COLOURS = [
-  { S: '#c8202e', s: '#f4f0e8', W: '#f4f0e8', w: '#cfc8bc' },
-  { S: '#2f8a4f', s: '#c8202e', W: '#f4f0e8', w: '#cfc8bc' },
-  { S: '#f4f0e8', s: '#c8202e', W: '#c8202e', w: '#8e1420' },
-];
-
-// The long mantel: its shelf, the brick below it down to the tank's rim, the fireplace under the
-// middle of the shelf, stockings along its edge, and everything standing on it. Returns where the
-// candle flames go and the fireplace's opening, where the fire is drawn live.
-function mantel(ctx, { w, plan }) {
-  const { rimTop, top, base, boatSpan, treeSpan, segments, main } = plan;
-  const fill = (color, x, y, cw = 1, ch = 1) => {
-    if (cw <= 0 || ch <= 0) return;
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, cw, ch);
-  };
-  const brickTop = top + SHELF_ROWS;
-  fill(XMAS.mortar, 0, brickTop, w, rimTop - brickTop);
-  for (let row = 0, y = brickTop; y < rimTop; row += 1, y += 3) {
-    for (let x = row % 2 ? -4 : 0; x < w; x += 8) {
-      fill(XMAS.bricks[Math.floor(grain(x, y) * XMAS.bricks.length)], x, y, 7, 2);
-    }
-  }
-  fill('rgba(0,0,0,.35)', 0, brickTop, w, 1);
-
-  let fire = null;
-  let gap = [-9, -9];
-  if (main && rimTop - brickTop >= 8) {
-    const mid = Math.round((main.l + main.r) / 2);
-    const fw = Math.max(14, Math.min(26, main.r - main.l - 8)) & ~1;
-    const fx = mid - fw / 2;
-    const fy = brickTop + 2;
-    fill(XMAS.stone, fx - 3, brickTop, fw + 6, rimTop - brickTop);
-    fill(XMAS.stoneLight, fx - 3, brickTop, fw + 6, 1);
-    fill(XMAS.stoneDark, fx + fw + 2, brickTop + 1, 1, rimTop - brickTop - 1);
-    fill('#160a07', fx, fy, fw, rimTop - fy);
-    for (let y = fy + 2; y < rimTop; y += 1) fill(`rgba(150,52,18,${(((y - fy) / (rimTop - fy)) * 0.45).toFixed(2)})`, fx + 1, y, fw - 2, 1);
-    fill(XMAS.stone, fx, fy, 2, 1);
-    fill(XMAS.stone, fx, fy + 1, 1, 1);
-    fill(XMAS.stone, fx + fw - 2, fy, 2, 1);
-    fill(XMAS.stone, fx + fw - 1, fy + 1, 1, 1);
-    fire = { x: fx, y: fy, w: fw, h: rimTop - fy };
-    gap = [fx - 5, fx + fw + 4];
-  }
-
-  // The shelf, with a pine rope along its front edge, berries where it's tied up.
-  fill(XMAS.woodEdge, 0, top, w, 1);
-  fill(XMAS.woodLight, 0, top + 1, w, 1);
-  fill(XMAS.wood, 0, top + 2, w, 1);
-  fill(XMAS.woodDark, 0, top + 3, w, 1);
-  for (let x = 0; x < w; x += 1) {
-    const y = top + 3 + Math.round(Math.sin(((x % 16) / 16) * Math.PI) * 2);
-    for (let dy = -1; dy <= 1; dy += 1) {
-      const g = grain(x, y + dy + 500);
-      if (dy !== 0 && g < 0.4) continue;
-      fill(dy < 0 && g > 0.65 ? XMAS.pineLight : dy > 0 ? XMAS.pineDark : g > 0.92 ? XMAS.pineTip : XMAS.pine, x, y + dy);
-    }
-    if (x % 16 === 0) {
-      fill(XMAS.red, x - 1, top + 2, 2, 1);
-      fill(XMAS.red, x, top + 3, 1, 1);
-    }
-  }
-
-  // A few stockings either side of the fireplace, only where they'd show above the tank's rim.
-  const shown = rimTop - (top + 6);
-  const centre = fire ? fire.x + fire.w / 2 : main ? (main.l + main.r) / 2 : null;
-  if (centre !== null && shown >= 6) {
-    const rows = STOCKING_ROWS.slice(0, shown);
-    const first = fire ? fire.w / 2 + 7 : 16;
-    let n = 0;
-    for (const dir of [-1, 1]) {
-      for (let k = 0; k < 3; k += 1) {
-        const x = Math.round(centre + dir * (first + k * 12) - (dir < 0 ? 7 : 0));
-        const clear = (span) => x + 7 < span[0] || x > span[1];
-        if (x < 1 || x + 7 > w - 1 || !clear(boatSpan) || !clear(treeSpan)) break;
-        fill(XMAS.brass, x + 2, top + 5, 1, 1);
-        stamp(ctx, rows, STOCKING_COLOURS[n % STOCKING_COLOURS.length], x, top + 6);
-        n += 1;
-      }
-    }
-  }
-
-  // What stands on the shelf: the gingerbread house between two candles in the middle, then one
-  // piece about every 30 columns along the rest, spread out evenly, each as tall as its gap allows.
-  const order = ['poinsettia', 'snowGlobe', 'nutcracker', 'cookies', 'lantern', 'candyJar'];
-  let next = 0;
-  let gifts = 0;
-  const pick = (maxH) => {
-    for (let k = 0; k < order.length; k += 1) {
-      const img = MANTEL[order[(next + k) % order.length]];
-      if (img.height <= maxH) {
-        next += k + 1;
-        return img;
-      }
-    }
-    const gift = smallPresent(PRESENT_COLOURS[gifts % PRESENT_COLOURS.length]);
-    gifts += 1;
-    return gift.height <= maxH ? gift : null;
-  };
-  const candles = [];
-  const put = (img, x) => {
-    ctx.drawImage(img, x, base - img.height + 1);
-    if (img.isCandle) candles.push({ x: x + 1, y: base - img.height });
-  };
-  const spread = (l, r, maxH) => {
-    const count = Math.floor((r - l + 7) / 30);
-    const picks = Array.from({ length: count }, () => pick(maxH)).filter(Boolean);
-    picks.forEach((img, i) => put(img, Math.round(l + ((r - l + 1) * (i + 0.5)) / picks.length - img.width / 2)));
-  };
-  if (main) {
-    const row = main.candles ? [redCandle(), MANTEL.house, redCandle()] : [MANTEL.house];
-    let x = Math.round((main.l + main.r + 1 - rowWidth(row)) / 2);
-    const rowL = x;
-    for (const img of row) {
-      put(img, x);
-      x += img.width + DISH_GAP;
-    }
-    spread(main.l, rowL - 6, main.maxH);
-    spread(x + 3, main.r, main.maxH);
-  }
-  segments.filter((seg) => seg !== main).sort((a, b) => b.r - b.l - (a.r - a.l))
-    .forEach((seg) => spread(seg.l, seg.r, seg.maxH));
-  return { candles, fire };
-}
-
-const ORNAMENTS = [['#d0283a', '#ff8a8a'], ['#f2c14e', '#fff1b0'], ['#3d7be0', '#a8cbff'], ['#d9e4ec', '#ffffff']];
 
 // A decorated tree `height` rows tall from its star to its lowest boughs, which reach `half`
-// columns each side of `cx`. Its trunk goes down behind the tank's rim, with presents in front.
-// Its lights are added to `lights`; returns where the star is.
-function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom }) {
+// columns each side of `cx`, with snow on its boughs and presents at its foot. Its lights are
+// added to `lights`; returns where the star is.
+function christmasTree(ctx, { cx, foot, height, half, lights, litFrom }) {
   const fill = (color, x, y, cw = 1, ch = 1) => {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, cw, ch);
@@ -1626,8 +1435,8 @@ function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom })
   const tierH = Math.round(span * (tiers === 3 ? 0.5 : 0.4));
   const leaf = new Set();
   const key = (x, y) => `${x},${y}`;
-  fill('#4a2c18', cx - 2, foot - 3, 5, rimTop - foot + 6);
-  fill('#6a4024', cx - 2, foot - 3, 2, rimTop - foot + 6);
+  fill('#4a2c18', cx - 2, foot - 3, 5, 6);
+  fill('#6a4024', cx - 2, foot - 3, 2, 6);
   // Bottom tier first, so each one above hangs over the one below and shades it.
   for (let i = tiers - 1; i >= 0; i -= 1) {
     const t0 = Math.round(foliageTop + (i * (span - tierH)) / (tiers - 1));
@@ -1652,6 +1461,18 @@ function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom })
       for (let x = cx - Math.round(hw); x <= cx + Math.round(hw); x += 1) {
         if (leaf.has(key(x, t1 + 1)) && (x + t1) % 2 === 0) fill(XMAS.pineDark, x, t1 + 1);
       }
+    }
+  }
+  // Snow on the top of each column of boughs, where nothing above shelters it.
+  for (let x = cx - half - 1; x <= cx + half + 1; x += 1) {
+    let y = foliageTop - 1;
+    while (y <= foot && !leaf.has(key(x, y))) y += 1;
+    if (y > foot) continue;
+    fill(grain(x, y) > 0.8 ? XMAS.sparkle : XMAS.snow, x, y);
+    leaf.delete(key(x, y));
+    if (leaf.has(key(x, y + 1)) && grain(x, y + 1) > 0.5) {
+      fill(XMAS.snowShade, x, y + 1);
+      leaf.delete(key(x, y + 1));
     }
   }
   // Gold bead garlands, swagged across the boughs.
@@ -1687,7 +1508,7 @@ function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom })
     }
   }
   stamp(ctx, ['..Y..', '.YYY.', 'YYWYY', '.YYY.', '.Y.Y.'], { Y: '#ffd34e', W: '#fff8e0' }, cx - 2, top);
-  // Presents under the tree, standing behind the rim.
+  // Presents under the tree, half sunk in the snow.
   const bw = Math.max(6, Math.min(11, Math.round(half * 0.5)));
   const gifts = [
     { x: cx - half + 1, w: bw, h: Math.round(bw * 0.8), c: 0 },
@@ -1696,152 +1517,340 @@ function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom })
   ];
   gifts.forEach(({ x, w: gw, h: gh, c }) => {
     const [body, shade, ribbon] = PRESENT_COLOURS[c];
-    const y = rimTop + 2 - gh;
+    const y = foot + 2 - gh;
     fill(body, x, y, gw, gh);
     fill(shade, x + gw - 1, y, 1, gh);
     const rx = x + Math.floor(gw / 2);
     fill(ribbon, rx, y, 1, gh);
     fill(ribbon, x, y + Math.floor(gh * 0.4), gw, 1);
     for (const [dx, dy] of [[-2, -2], [-1, -1], [0, -1], [1, -1], [2, -2]]) fill(ribbon, rx + dx, y + dy);
+    fill(XMAS.snow, x, y, Math.ceil(gw / 3), 1);
   });
+  drift(ctx, cx - half - 2, cx + half + 2, foot + 1);
   return { x: cx, y: top + 2 };
 }
 
-// A pine garland swagged along the ceiling between red bows, with a bulb hanging every 8 columns.
-function ceilingGarland(ctx, w, lights) {
-  const fill = (color, x, y) => {
+// A log cabin `cw` columns wide. Overhanging snowy roof, icicles and a string of bulbs on the
+// eave, both windows lit, a wreath on the door and a stone chimney (world.js adds the smoke).
+const cabinSize = (cw) => ({ wall: Math.round(cw * 0.38), roof: Math.round(cw * 0.3), over: 3 });
+function cabin(ctx, { x0, cw, foot, lights, glows }) {
+  const fill = (color, x, y, w = 1, h = 1) => {
     ctx.fillStyle = color;
-    ctx.fillRect(x, y, 1, 1);
+    ctx.fillRect(x, y, w, h);
   };
-  const swags = Math.max(2, Math.round(w / 90));
-  for (let s = 0; s < swags; s += 1) {
-    const x0 = Math.round((s * w) / swags);
-    const x1 = Math.round(((s + 1) * w) / swags);
-    const half = (x1 - x0) / 2;
-    const cord = (x) => Math.round(5 + 7 * (1 - ((x - x0 - half) / half) ** 2));
-    for (let x = x0; x <= x1; x += 1) {
-      const y = cord(x);
-      for (let dy = -2; dy <= 2; dy += 1) {
-        const g = grain(x, y + dy);
-        if (Math.abs(dy) === 2 && g < 0.55) continue;
-        fill(dy < 0 && g > 0.6 ? XMAS.pineLight : dy > 0 && g > 0.5 ? XMAS.pineDark : g > 0.9 ? XMAS.pineTip : XMAS.pine, x, y + dy);
-      }
-    }
-    for (let x = x0 + 4; x < x1 - 2; x += 8) {
-      const y = cord(x) + 3;
-      const c = lights.length % LIGHT_COLOURS.length;
-      fill('#3a3a3a', x, y - 1);
-      fill(LIGHT_COLOURS[c].off, x, y);
-      lights.push({ x, y, c });
-    }
-    stamp(ctx, ['RRR.RRR', 'RrRRRrR', '.RRrRR.', '..R.R..', '.R...R.'], { R: XMAS.red, r: XMAS.redDark }, x0 - 3, 3);
+  const { wall, roof, over } = cabinSize(cw);
+  const x1 = x0 + cw - 1;
+  const wallTop = foot - wall + 1;
+  const ridge = wallTop - roof;
+  // The chimney stands behind the ridge.
+  const chX = x0 + Math.round(cw * 0.68);
+  fill(XMAS.stone, chX, ridge - 5, 4, roof + 5);
+  fill(XMAS.stoneDark, chX + 3, ridge - 5, 1, roof + 5);
+  for (let y = ridge - 4; y < ridge + 1; y += 2) fill(XMAS.stoneDark, chX + (y % 4 ? 1 : 2), y);
+  fill(XMAS.stoneDark, chX - 1, ridge - 6, 6, 1);
+  fill(XMAS.snow, chX - 1, ridge - 7, 6, 1);
+  // Log walls, two rows a log, with the round ends showing past both corners.
+  for (let y = wallTop; y <= foot; y += 1) {
+    const upper = (y - wallTop) % 2 === 0;
+    fill(upper ? XMAS.log : XMAS.logShade, x0, y, cw, 1);
+    fill(upper ? XMAS.logEnd : XMAS.logSeam, x0 - 1, y);
+    fill(upper ? XMAS.logEnd : XMAS.logSeam, x1 + 1, y);
+    if (upper) for (let x = x0 + 2; x < x1; x += 1) if (grain(x, y) > 0.93) fill(XMAS.logShade, x, y);
   }
+  // The door with a wreath on it.
+  const doorH = Math.min(wall - 2, 9);
+  const doorX = x0 + Math.round(cw / 2) - 2;
+  fill(XMAS.frame, doorX - 1, foot - doorH, 7, doorH + 1);
+  fill('#5c3418', doorX, foot - doorH + 1, 5, doorH);
+  fill('#4a2a14', doorX + 2, foot - doorH + 1, 1, doorH);
+  fill(XMAS.gold, doorX + 3, foot - Math.floor(doorH / 2) + 1);
+  stamp(ctx, ['.GgG.', 'G...R', 'g...g', 'R...G', '.GrG.'], { G: '#2f7a45', g: '#1d5233', R: '#ff5a52', r: XMAS.red }, doorX, foot - doorH + 2);
+  // Two lit windows with snow on their sills.
+  const winW = 6;
+  const winH = Math.min(5, wall - 5);
+  for (const wx of [x0 + 3, x1 - 2 - winW]) {
+    const wy = wallTop + 2;
+    fill(XMAS.frame, wx - 1, wy - 1, winW + 2, winH + 2);
+    fill(XMAS.lit, wx, wy, winW, winH);
+    fill(XMAS.litBright, wx, wy, 2, 2);
+    fill(XMAS.muntin, wx + winW / 2, wy, 1, winH);
+    fill(XMAS.muntin, wx, wy + Math.floor(winH / 2), winW, 1);
+    fill(XMAS.snow, wx - 2, wy + winH + 1, winW + 4, 1);
+    glows.push({ x: wx + winW / 2, y: wy + winH / 2, r: 12 });
+  }
+  // The roof, deep in snow, overhanging the walls.
+  for (let r = 0; r < roof; r += 1) {
+    const y = ridge + r;
+    const inset = Math.round((roof - 1 - r) * 0.5);
+    const l = x0 - over + inset;
+    const rr = x1 + over - inset;
+    for (let x = l; x <= rr; x += 1) {
+      let colour = r === 0 ? XMAS.snowTop : r > roof - 4 ? XMAS.snowShade : XMAS.snow;
+      if (x === l || x === rr) colour = XMAS.snowShade;
+      if (r === roof - 1) colour = XMAS.logSeam;
+      else if (grain(x, y) > 0.94) colour = XMAS.sparkle;
+      fill(colour, x, y);
+    }
+    if (r === 0) for (let x = l + 1; x < rr; x += 1) if (grain(x, ridge - 1) > 0.55) fill(XMAS.snow, x, ridge - 1);
+  }
+  // Bulbs along the eave, with icicles between them.
+  let n = 0;
+  for (let x = x0 - over + 1; x <= x1 + over - 1; x += 1) {
+    const at = (x - x0 + over) % 4;
+    if (at === 1) {
+      const c = n % LIGHT_COLOURS.length;
+      n += 1;
+      fill(LIGHT_COLOURS[c].off, x, wallTop);
+      lights.push({ x, y: wallTop, c });
+    } else if (at === 3 && grain(x, wallTop) > 0.25) {
+      fill(XMAS.icicle, x, wallTop, 1, 1 + Math.floor(grain(x, wallTop + 1) * 3));
+    }
+  }
+  drift(ctx, x0 - 3, x1 + 3, foot + 1);
+  return { x: chX + 2, y: ridge - 8 };
 }
 
-// The window: frosted glass onto the night, a white frame, a sill, and red velvet curtains.
-function xmasWindow(ctx, win) {
+// A snowman in a knitted hat and scarf, facing `face` with his carrot nose and a waving arm.
+function snowman(ctx, { cx, foot, face, litSide }) {
+  const fill = (color, x, y, w = 1, h = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  };
+  const ball = (cy, r) => {
+    for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y += 1) {
+      for (let x = Math.floor(cx - r - 1); x <= Math.ceil(cx + r + 1); x += 1) {
+        const dx = x - cx;
+        const dy = y + 0.5 - cy;
+        if (Math.hypot(dx, dy) > r) continue;
+        const shade = (-dx * litSide + dy * 1.2) / r;
+        fill(shade > 0.7 ? XMAS.snowDeep : shade > 0.15 ? XMAS.snowShade : XMAS.snow, x, y);
+      }
+    }
+  };
+  ball(foot - 3.9, 4.4);
+  ball(foot - 10.6, 3.4);
+  ball(foot - 15.9, 2.7);
+  // Arms: one waving toward `face`, one hanging back.
+  [[4, -11], [5, -12], [6, -13], [6, -14], [7, -14]].forEach(([dx, dy]) => fill(XMAS.stick, cx + dx * face, foot + dy));
+  [[-4, -11], [-5, -11], [-6, -10], [-6, -12]].forEach(([dx, dy]) => fill(XMAS.stick, cx + dx * face, foot + dy));
+  fill(XMAS.coal, cx - 1, foot - 17);
+  fill(XMAS.coal, cx + 1, foot - 17);
+  fill(XMAS.carrot, cx, foot - 16);
+  fill(XMAS.carrot, cx + face, foot - 16);
+  fill(XMAS.carrotTip, cx + 2 * face, foot - 16);
+  fill(XMAS.coal, cx, foot - 11);
+  fill(XMAS.coal, cx, foot - 9);
+  fill(XMAS.coal, cx, foot - 5);
+  // Scarf, its end blowing back.
+  fill(XMAS.red, cx - 2, foot - 14, 5, 1);
+  fill(XMAS.redDark, cx - 2 * face, foot - 13, 1, 3);
+  fill(XMAS.cream, cx - 2 * face, foot - 12);
+  // Knitted hat with a bobble.
+  fill(XMAS.cream, cx - 2, foot - 19, 5, 1);
+  fill(XMAS.red, cx - 2, foot - 20, 5, 1);
+  fill(XMAS.red, cx - 1, foot - 21, 3, 1);
+  fill(XMAS.cream, cx - face, foot - 22);
+  drift(ctx, cx - 6, cx + 6, foot + 1);
+}
+
+// A striped marker pole beside the hole, with a lantern hanging from its crook over the water.
+function markerPole(ctx, { x, foot, hook, glows }) {
+  const fill = (color, px, py) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(px, py, 1, 1);
+  };
+  const top = foot - 14;
+  const stripe = (i) => (Math.floor(i / 2) % 2 ? XMAS.cream : XMAS.red);
+  for (let y = top + 1; y <= foot; y += 1) fill(stripe(y - top), x, y);
+  [[0, 0], [1, -1], [2, -1], [3, 0]].forEach(([dx, dy], i) => fill(stripe(i + 1), x + dx * hook, top + dy));
+  const lx = x + 3 * hook;
+  fill('#2a1a10', lx, top + 1);
+  stamp(ctx, ['kkk', 'kLk', 'kWk', 'kkk'], { k: '#2a1a10', L: '#ffd36a', W: '#fff0b8' }, lx - 1, top + 2);
+  glows.push({ x: lx, y: top + 4, r: 9 });
+  drift(ctx, x - 2, x + 2, foot + 1);
+}
+
+// The ice, painted onto the lake's own canvas: snow on top, its clear edge, the part under the
+// water, and the shadow it throws on the water below. `hole` is the open water around the boat.
+function iceSheet(ctx, { w, waterY, hole }) {
   const fill = (color, x, y, cw = 1, ch = 1) => {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, cw, ch);
   };
-  const { x, y, w: ww, h: wh } = win;
-  ctx.clearRect(x + 3, y + 3, ww - 6, wh - 6);
-  // Frost creeping in from the corners of the glass.
-  const gx0 = x + 3;
-  const gy0 = y + 3;
-  const gx1 = x + ww - 4;
-  const gy1 = y + wh - 4;
-  for (const [cx, cy, dx, dy] of [[gx0, gy0, 1, 1], [gx1, gy0, -1, 1], [gx0, gy1, 1, -1], [gx1, gy1, -1, -1]]) {
-    for (let i = 0; i < 6; i += 1) {
-      for (let j = 0; j < 6 - i; j += 1) {
-        if (grain(cx + i * dx, cy + j * dy) < 0.75 - (i + j) * 0.08) fill('rgba(228,240,255,.5)', cx + i * dx, cy + j * dy);
+  // Where the broken edge of the ice is on each row.
+  const edge = (y, side) => (side < 0
+    ? hole.c0 + Math.floor(grain(hole.c0, y) * 3) - 1
+    : hole.c1 - Math.floor(grain(hole.c1, y) * 3) + 1);
+  const isIce = (x, y) => x < edge(y, -1) || x > edge(y, 1);
+  // The shadow first, under everything: deepest under the ice, softening at the hole's edges.
+  const cover = Array.from({ length: w }, (_, x) => {
+    const d = x < hole.c0 ? 0 : x > hole.c1 ? 0 : Math.min(x - hole.c0, hole.c1 - x);
+    return Math.max(0, 1 - d / 9);
+  });
+  for (let y = waterY + 1; y < waterY + ICE_BELOW; y += 1) {
+    const fade = (1 - (y - waterY - 1) / (ICE_BELOW - 1)) ** 2;
+    for (let x = 0; x < w;) {
+      const a = Math.round(0.34 * fade * cover[x] * 50) / 50;
+      let end = x + 1;
+      while (end < w && Math.round(0.34 * fade * cover[end] * 50) / 50 === a) end += 1;
+      if (a > 0) fill(`rgba(4,14,36,${a})`, x, y, end - x, 1);
+      x = end;
+    }
+  }
+  for (let x = 0; x < w; x += 1) {
+    const thick = 4 + Math.floor(grain(x, 7) * 3);
+    const nearEdge = Math.min(Math.abs(x - edge(waterY, -1)), Math.abs(x - edge(waterY, 1))) < 3;
+    if (isIce(x, waterY - 4) && !nearEdge && grain(x, 3) > 0.55) fill(XMAS.snow, x, waterY - 4);
+    if (isIce(x, waterY - 3)) fill(nearEdge ? '#e2f3fb' : grain(x, 5) > 0.92 ? XMAS.sparkle : XMAS.snow, x, waterY - 3);
+    if (isIce(x, waterY - 2)) fill(nearEdge ? '#cdeaf6' : XMAS.snowShade, x, waterY - 2);
+    if (isIce(x, waterY - 1)) fill('#cdeaf6', x, waterY - 1);
+    if (isIce(x, waterY)) fill('#9fd0e6', x, waterY);
+    for (let y = waterY + 1; y <= waterY + thick; y += 1) {
+      if (!isIce(x, y)) continue;
+      let colour = 'rgba(150,206,232,.5)';
+      if (y === waterY + thick) colour = 'rgba(214,244,255,.6)';
+      else if (grain(x, y) > 0.95) colour = 'rgba(236,250,255,.85)';
+      fill(colour, x, y);
+    }
+  }
+  // The broken edge catches the light: a bright line down the face of the ice on each side.
+  for (let y = waterY - 1; y <= waterY + 5; y += 1) {
+    const under = y > waterY;
+    fill(under ? 'rgba(226,250,255,.7)' : '#eefaff', edge(y, -1) - 1, y);
+    fill(under ? 'rgba(226,250,255,.7)' : '#eefaff', edge(y, 1) + 1, y);
+  }
+}
+
+// Decides where everything on the shore and the ice goes. The tree goes on the side away from the
+// boat, as tall as it can stand under the title text; the cabin beside it; a pair of small lit
+// pines by the cabin; a snowman on the ice by the hole; and the moon somewhere clear in the sky.
+function planLake({ w, waterY, boatAt, boatOnRight, text, hole }) {
+  const ground = waterY - BANK_ROWS + 2;
+  const taken = [[Math.round(boatAt - BOAT.w / 2) - 1, Math.round(boatAt + BOAT.w / 2) + 1]];
+  const cols = Array.from({ length: w }, (_, c) => c);
+  // The first place nearest `ideal` that's `width` wide, clear of everything already placed, and
+  // with `height` rows under the title text.
+  const spot = ({ width, height, ideal, foot = ground, within = [1, w - 2], others = taken }) => {
+    for (const cx of [...cols].sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal))) {
+      const x0 = cx - Math.floor(width / 2);
+      const x1 = x0 + width - 1;
+      if (x0 < within[0] || x1 > within[1]) continue;
+      if (others.some(([l, r]) => x1 >= l && x0 <= r)) continue;
+      if (reach(text, x0 - 1, x1 + 1) + 3 > foot - height) continue;
+      return { cx, x0, x1 };
+    }
+    return null;
+  };
+  const side = boatOnRight ? -1 : 1;
+  let tree = null;
+  const treeSide = side < 0 ? [1, Math.floor(boatAt) - 1] : [Math.ceil(boatAt) + 1, w - 2];
+  for (let height = Math.min(68, ground - 12); height >= 20 && !tree; height -= 2) {
+    const half = Math.round(height * 0.36);
+    const at = spot({ width: half * 2 + 5, height: height + 2, ideal: side < 0 ? w * 0.1 : w * 0.9, within: treeSide });
+    if (at) tree = { cx: at.cx, foot: ground, height, half };
+  }
+  if (tree) taken.push([tree.cx - tree.half - 2, tree.cx + tree.half + 2]);
+  let house = null;
+  for (let cw = 40; cw >= 28 && !house; cw -= 2) {
+    const { wall, roof, over } = cabinSize(cw);
+    const toward = tree ? Math.sign(w / 2 - tree.cx) || 1 : side;
+    const ideal = tree ? tree.cx + toward * (tree.half + cw / 2 + 8) : w / 2 + side * w * 0.3;
+    const at = spot({ width: cw + 2 * over + 2, height: wall + roof + 9, ideal });
+    if (at) house = { x0: at.x0 + over + 1, cw, foot: ground, span: [at.x0, at.x1], top: ground - wall - roof - 8 };
+  }
+  if (house) taken.push(house.span);
+  const pines = [];
+  const anchors = house
+    ? [house.span[0] - 6, house.span[1] + 6]
+    : tree ? [tree.cx - tree.half - 8, tree.cx + tree.half + 8] : [];
+  for (const ideal of anchors) {
+    for (let height = 24; height >= 12; height -= 2) {
+      const hw = Math.round((height - 2) * 0.34);
+      const at = spot({ width: hw * 2 + 3, height: height + 2, ideal });
+      if (at && Math.abs(at.cx - ideal) < 12) {
+        pines.push({ cx: at.cx, height });
+        taken.push([at.x0, at.x1]);
+        break;
       }
     }
   }
-  fill(XMAS.trimShade, x, y, ww, 3);
-  fill(XMAS.trimShade, x, y + wh - 3, ww, 3);
-  fill(XMAS.trimShade, x, y, 3, wh);
-  fill(XMAS.trimShade, x + ww - 3, y, 3, wh);
-  fill(XMAS.trim, x + 1, y + 1, ww - 2, 1);
-  fill(XMAS.trim, x + 1, y + 1, 1, wh - 2);
-  fill(XMAS.trim, x + ww - 2, y + 1, 1, wh - 2);
-  const midX = x + Math.floor(ww / 2) - 1;
-  const midY = y + 3 + Math.round((wh - 6) * 0.42);
-  fill(XMAS.trim, midX, y + 3, 2, wh - 6);
-  fill(XMAS.trim, x + 3, midY, ww - 6, 2);
-  fill(XMAS.trimShade, midX + 1, y + 3, 1, wh - 6);
-  fill(XMAS.trim, x - 3, y + wh, ww + 6, 2);
-  fill(XMAS.trimShade, x - 3, y + wh + 2, ww + 6, 1);
-  fill('rgba(0,0,0,.25)', x - 2, y + wh + 3, ww + 4, 1);
-  // Curtains gathered with gold ties, hanging from a brass rod.
-  const rodY = y - 4;
-  fill(XMAS.brassDark, x - 9, rodY, ww + 18, 2);
-  fill(XMAS.brass, x - 9, rodY, ww + 18, 1);
-  fill(XMAS.brass, x - 11, rodY - 1, 2, 4);
-  fill(XMAS.brass, x + ww + 9, rodY - 1, 2, 4);
-  const tieY = y + Math.round(wh * 0.56);
-  const bottom = y + wh + 6;
-  for (let row = rodY + 2; row < bottom; row += 1) {
-    const into = row < tieY
-      ? 8 - Math.round(((row - rodY) / (tieY - rodY)) * 9)
-      : -1 + Math.round(((row - tieY) / (bottom - tieY)) * 4);
-    for (let i = 0; i < 8 + into; i += 1) {
-      const fold = i % 3 === 0 ? XMAS.curtainDark : i % 3 === 1 ? XMAS.curtainLight : XMAS.curtain;
-      fill(fold, x - 8 + i, row);
-      fill(fold, x + ww + 7 - i, row);
+  // On the ice: the snowman by the hole, on whichever side has more ice to stand on.
+  const iceFoot = waterY - 3;
+  const ice = [[1, hole.c0 - 3], [hole.c1 + 3, w - 2]];
+  const roomy = hole.c0 > w - hole.c1 ? 0 : 1;
+  let snowmanAt = null;
+  for (const i of [roomy, 1 - roomy]) {
+    const [a, b] = ice[i];
+    if (b - a < 16) continue;
+    const at = spot({ width: 17, height: 25, foot: iceFoot, ideal: i === 0 ? b - 14 : a + 14, within: [a, b] });
+    if (at) {
+      snowmanAt = { cx: at.cx, foot: iceFoot, face: i === 0 ? 1 : -1 };
+      break;
     }
   }
-  fill(XMAS.gold, x - 8, tieY, 7, 2);
-  fill(XMAS.gold, x + ww + 1, tieY, 7, 2);
+  const poles = [];
+  if (hole.c0 >= 4 && reach(text, hole.c0 - 4, hole.c0) + 3 <= iceFoot - 16) poles.push({ x: hole.c0 - 2, hook: 1 });
+  if (hole.c1 <= w - 5 && reach(text, hole.c1, hole.c1 + 4) + 3 <= iceFoot - 16) poles.push({ x: hole.c1 + 2, hook: -1 });
+  const keepOut = [{ c0: Math.round(boatAt) - 30, c1: Math.round(boatAt) + 30, top: waterY - 66, row: waterY }];
+  if (tree) keepOut.push({ c0: tree.cx - tree.half, c1: tree.cx + tree.half, top: tree.foot - tree.height - 2, row: waterY });
+  if (house) keepOut.push({ c0: house.span[0], c1: house.span[1], top: house.top - 6, row: waterY });
+  const moonAt = placeMoon({ w, waterY, boxes: [...text, ...keepOut], side: boatOnRight ? 1 : -1 });
+  return { ground, tree, house, pines, snowman: snowmanAt, poles, moon: moonAt, iceFoot };
 }
 
-// Everything above the water, painted once per screen size at sprite scale. The window's glass is
-// left clear so the view and its snow can be drawn underneath. Rows from waterY down sit behind
-// the waves.
-export function christmasRoom({ w, h, waterY, boatAt, boatOnRight, text }) {
-  const plan = planChristmas({ w, waterY, boatAt, boatOnRight, text });
-  const { rimTop, win, tree } = plan;
-  const canvas = newCanvas(w, h);
-  const ctx = canvas.getContext('2d');
-  const fill = (color, x, y, cw = 1, ch = 1) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, cw, ch);
-  };
+// The clear patch of sky nearest the top corner on the boat's side, for the biggest moon that fits.
+function placeMoon({ w, waterY, boxes, side }) {
+  const ideal = { x: side > 0 ? w * 0.85 : w * 0.15, y: waterY * 0.26 };
+  for (let r = 11; r >= 7; r -= 2) {
+    let best = null;
+    for (let y = r + 5; y <= waterY - 34 - r; y += 2) {
+      for (let x = r + 5; x <= w - r - 6; x += 2) {
+        const c0 = x - r - 3;
+        const c1 = x + r + 3;
+        const t0 = y - r - 3;
+        const t1 = y + r + 3;
+        if (boxes.some((b) => b.c1 >= c0 && b.c0 <= c1 && b.row >= t0 && (b.top ?? -Infinity) <= t1)) continue;
+        const d = Math.hypot(x - ideal.x, (y - ideal.y) * 1.5);
+        if (!best || d < best.d) best = { x, y, r, d };
+      }
+    }
+    if (best) return { x: best.x, y: best.y, r: best.r };
+  }
+  return null;
+}
+
+// Paints the lake for this screen: `shore` covers the sky down to just under the water (the sky
+// itself is left clear, for world.js), and `ice` is painted from `iceTop` down.
+export function christmasLake({ w, waterY, boatAt, boatOnRight, text, hole }) {
+  const plan = planLake({ w, waterY, boatAt, boatOnRight, text, hole });
+  const moonSide = plan.moon ? Math.sign(plan.moon.x - w / 2) || 1 : boatOnRight ? 1 : -1;
+  const h = waterY + 4;
+  const shore = newCanvas(w, h);
+  const ctx = shore.getContext('2d');
+  const room = headroom(text, w, waterY);
   const lights = [];
+  const glows = [];
+  const above = (base) => room.map((r) => r - (waterY - base));
+  const peaksBase = waterY - BANK_ROWS + 1;
+  mountains(ctx, { w, base: peaksBase, maxH: Math.min(48, Math.round(waterY * 0.3)), room: above(peaksBase), moonSide, seed: 51, colours: FAR_PEAKS, snowLine: 0.58 });
+  mountains(ctx, { w, base: peaksBase, maxH: Math.min(28, Math.round(waterY * 0.18)), room: above(peaksBase), moonSide, seed: 77, colours: NEAR_HILLS, snowLine: 0.25 });
+  forest(ctx, { w, waterY, room, moonSide });
+  bank(ctx, { w, waterY, h });
+  const star = plan.tree ? christmasTree(ctx, { ...plan.tree, lights, litFrom: moonSide }) : null;
+  plan.pines.forEach(({ cx, height }) => {
+    pine(ctx, { cx, foot: plan.ground, height, colours: PINES.lit, litSide: moonSide, lights });
+    drift(ctx, cx - Math.round(height * 0.3), cx + Math.round(height * 0.3), plan.ground + 1);
+  });
+  const chimney = plan.house ? cabin(ctx, { ...plan.house, lights, glows }) : null;
 
-  // Wallpaper: dark green, deeper toward the ceiling, with pale pinstripes and small gold diamonds.
-  for (let y = 0; y < h; y += 2) {
-    const t = Math.min(1, Math.floor((y / rimTop) * 14) / 14);
-    fill(rgbText(blend(XMAS.wallTop, XMAS.wallLow, t)), 0, y, w, 2);
-  }
-  for (let x = 0; x < w; x += 16) {
-    fill('rgba(255,236,190,.06)', x, 0, 1, h);
-    fill('rgba(255,236,190,.06)', x + 3, 0, 1, h);
-    for (let y = 14 + ((x / 16) % 2) * 9; y < rimTop; y += 18) {
-      fill('rgba(232,190,96,.16)', x + 9, y, 1, 3);
-      fill('rgba(232,190,96,.16)', x + 8, y + 1, 3, 1);
-    }
-  }
-
-  // Crown moulding along the ceiling.
-  fill(XMAS.trimShade, 0, 0, w, 1);
-  fill(XMAS.trim, 0, 1, w, 2);
-  fill(XMAS.trimShade, 0, 3, w, 1);
-  fill('rgba(0,0,0,.3)', 0, 4, w, 1);
-
-  if (win) xmasWindow(ctx, win);
-  ceilingGarland(ctx, w, lights);
-  const { candles, fire } = mantel(ctx, { w, plan });
-  const star = tree ? christmasTree(ctx, { ...tree, rimTop, lights, litFrom: tree.cx < w / 2 ? 1 : -1 }) : null;
-
-  // The back rim of the tank, with the wall showing through the glass below it.
-  fill(XMAS.woodLight, 0, rimTop, w, 1);
-  fill(XMAS.wood, 0, rimTop + 1, w, 2);
-  fill(XMAS.woodDark, 0, rimTop + 3, w, 1);
-  fill('rgba(127,231,220,.22)', 0, rimTop + 4, w, h - rimTop - 4);
-  fill('rgba(240,255,250,.5)', 0, rimTop + 4, w, 1);
-
-  return { canvas, candles, win, lights, fire, star };
+  const iceTop = waterY - ICE_ABOVE;
+  const ice = newCanvas(w, ICE_ABOVE + ICE_BELOW);
+  const ictx = ice.getContext('2d');
+  ictx.translate(0, -iceTop);
+  iceSheet(ictx, { w, waterY, hole });
+  if (plan.snowman) snowman(ictx, { ...plan.snowman, litSide: moonSide });
+  plan.poles.forEach((pole) => markerPole(ictx, { ...pole, foot: plan.iceFoot, glows }));
+  return { shore, ice, iceTop, lights, star, glows, chimney, moon: plan.moon };
 }
 
 // Two presents on the bow and a little lit tree on the stern, painted onto the boat's front layer.
@@ -1882,8 +1891,8 @@ export function dressBoatForChristmas({ front }) {
   ], { Y: '#ffd34e', G: '#2f7a45', g: '#1d5233', R: '#ff5a52', B: '#6cb4ff', T: '#5a3a1a', P: '#c8202e' }, BOAT.w - 25, 35);
 }
 
-// Lost decorations that bob on the surface and sink through the shallows, the way Thanksgiving's
-// leaves do: baubles, candy canes, stars and gingerbread men.
+// Lost decorations that bob in the hole in the ice and sink through the shallows, the way
+// Thanksgiving's leaves do: baubles, candy canes, stars and gingerbread men.
 export function trinkets() {
   const bauble = (B, b) => paint(['..g..', '.ggg.', '.BBB.', 'BWBBB', 'BBBBb', '.Bbb.'], { g: '#d8a843', B, b, W: '#ffffff' });
   return [
