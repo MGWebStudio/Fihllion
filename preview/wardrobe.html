@@ -161,7 +161,8 @@ function playerCard(background) {
   const fish = dressedFish('galaxy', 'santa', 'sunglasses');
   fish.style.cssText = 'width:150px;height:auto';
   el.querySelector('.fishslot').appendChild(fish);
-  for (const badge of BADGES) {
+  // One-of-a-kind badges belong to one real player, so the made-up sample doesn't wear them.
+  for (const badge of BADGES.filter((each) => !each.one)) {
     const b = spriteCanvas(badge);
     b.style.cssText = `width:${b.width * 3}px;height:auto`;
     el.querySelector('.badges').appendChild(b);

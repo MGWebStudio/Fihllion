@@ -462,6 +462,27 @@ export const BADGES = [
     rows: ['Y...Y...Y', 'YY.YYY.YY', 'YYYYRYYYY', 'YYYYYYYYY', 'yyyyyyyyy'],
     colours: { Y: '#ffc94d', y: '#d98a12', R: '#ff5a6e' },
   },
+  {
+    // One of a kind (`one`): given by hand to the player whose feedback asked for a currency and
+    // rewards to unlock, which became the shop. Who has it is kept on the server, not here.
+    id: 'brightidea', name: 'Bright Idea', earn: 'Came up with the shop. Only one exists', one: true,
+    rows: [
+      '.....r.....',
+      '.r.......r.',
+      '...OOOOO...',
+      'r.OWYYYYO.r',
+      '.OWYffYfYO.',
+      '.OYfEfffYO.',
+      '.OYYffYfYO.',
+      '..OYYYYYO..',
+      '...OYYYO...',
+      '....SSS....',
+      '....sss....',
+      '....SSS....',
+      '.....s.....',
+    ],
+    colours: { r: '#ffe08a', O: '#d98a12', Y: '#fff1a0', W: '#ffffff', f: '#ff8a1e', E: '#1e1e2a', S: '#a4c2d0', s: '#6f8a99' },
+  },
 ];
 
 // Bubble trails: what rises behind your fish as it sinks. Each has a few shapes the trail cycles
