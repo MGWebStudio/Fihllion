@@ -6,7 +6,7 @@
 // which returns a colour for that pixel of the fish or nothing to keep the skin's plain colour.
 // A hat is drawn with its bottom row on the top of the head (row 4 of the goldfish grid), starting
 // `x` pixels from the fish's left edge, like the pilgrim hat and the leaderboard crown.
-import { GOLDFISH, FISH_COLOURS, BOAT, boat } from './sprites.js';
+import { GOLDFISH, FISH_COLOURS, BOAT, SANTA_HAT, boat } from './sprites.js';
 
 export const RARITY = {
   plankton: { name: 'Plankton', price: 100, colour: '#c4f5d6' },
@@ -139,19 +139,9 @@ export const SKINS = [
 
 export const HATS = [
   {
-    id: 'santa', name: 'Santa Hat', rarity: 'free', season: 'christmas', x: 16,
-    rows: [
-      'WW.........',
-      'WWK.KKK....',
-      '.KRKRRRK...',
-      '..KRRRRRK..',
-      '..KRRRRRRK.',
-      '..KrRRRRRK.',
-      '.KWWWWWWWWK',
-      '.KWwWWwWWwK',
-      '.KKKKKKKKKK',
-    ],
-    colours: { K: '#4a0e12', R: '#e0303a', r: '#a81c26', W: '#fff8f0', w: '#d9d2cc' },
+    // The same hat the goldfish wears in the Christmas room (sprites.js).
+    id: 'santa', name: 'Santa Hat', rarity: 'free', season: 'christmas',
+    x: SANTA_HAT.x, rows: SANTA_HAT.rows, colours: SANTA_HAT.colours,
   },
   {
     id: 'beanie', name: 'Beanie', rarity: 'plankton', x: 17,

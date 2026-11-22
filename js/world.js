@@ -82,6 +82,7 @@ function creaturePool(m) {
 
 const LINES_TO_SAY = ['blub', 'blub blub', 'wait, what was the question?', 'who are you again?', 'is it lunch?', 'am i deep yet?', 'i forgot', 'nice castle', 'blub?'];
 const THANKSGIVING_LINES = ['gobble?', 'is it pie time yet?', 'i’m thankful for… what was i saying?', 'save me some stuffing', 'pass the fish flakes', 'do you like my hat?'];
+const CHRISTMAS_LINES = ['is that present for me?', 'i’ve been very good this year', 'i hope santa can swim', 'save me a cookie', 'is it snowing up there?', 'do you like my hat?'];
 
 export class World {
   constructor(canvas, { theme = null } = {}) {
@@ -139,10 +140,30 @@ export class World {
     this.lines = LINES_TO_SAY;
     this.captions = CAPTIONS;
     this.hat = null;
+    this.hatAt = art.HAT_AT;
     this.leafSprites = null;
+    this.windowSnow = null;
     this.indoors = false;
     this.room = null;
     if (this.theme === 'thanksgiving') this.dressForThanksgiving();
+    if (this.theme === 'christmas') this.dressForChristmas();
+  }
+
+  // Christmas Eve indoors: a living room with a tree, a fire and snow past the window, a Santa hat,
+  // and presents and a little tree riding along on the boat.
+  dressForChristmas() {
+    this.indoors = true;
+    this.skyTop = art.XMAS_WALL.top;
+    this.skyLow = art.XMAS_WALL.low;
+    this.captions = [...CAPTIONS, { m: 14, text: 'this tank is deeper than it looks', side: 'right' }];
+    art.dressBoatForChristmas(this.boat);
+    this.hat = art.santaHat();
+    this.hatAt = { x: art.SANTA_HAT.x, y: 5 - art.SANTA_HAT.rows.length };
+    this.lines = [...LINES_TO_SAY, ...CHRISTMAS_LINES];
+    this.lightGlows = art.LIGHT_COLOURS.map(({ glow: [r, g, b] }) => art.glow(r, g, b));
+    this.windowSnow = Array.from({ length: 40 }, (_, i) => ({
+      x: hash(2400 + i), y: hash(2450 + i), v: hash(2500 + i), sway: hash(2550 + i), ph: hash(2600 + i) * Math.PI * 2, near: hash(2650 + i) > 0.72,
+    }));
   }
 
   // The bowl moves indoors: a dining room with leaves falling past the window, a pilgrim hat,
@@ -649,8 +670,8 @@ export class World {
     ctx.globalAlpha = 1;
   }
 
-  // Paints the Thanksgiving dining room for this screen. The title text is passed in room
-  // pixels so the dinner table, window and portrait can be laid out around it.
+  // Paints the Thanksgiving dining room or the Christmas living room for this screen. The title
+  // text is passed in room pixels so the room can be laid out around it.
   buildRoom() {
     const { W, H, P, dpr } = this;
     const w = Math.ceil(W / P);
@@ -662,15 +683,20 @@ export class World {
         row: Math.ceil((box.bottom * dpr) / P) + 1,
       }))
       : [{ c0: 0, c1: w, row: Math.round(waterY * 0.55) }];
-    const { canvas, candles, win } = art.thanksgivingRoom({
+    const christmas = this.theme === 'christmas';
+    const paintRoom = christmas ? art.christmasRoom : art.thanksgivingRoom;
+    const { canvas, candles, win, lights = [], fire = null, star = null } = paintRoom({
       w, h: waterY + 8, waterY, boatAt: this.boatX / P, boatOnRight: this.boatX > W * 0.6, text,
     });
     this.room = {
       waterY,
       win,
       candles,
+      lights,
+      fire,
+      star,
       wall: canvas,
-      view: win ? art.windowView(win.w - 6, win.h - 6) : null,
+      view: win ? (christmas ? art.snowyView : art.windowView)(win.w - 6, win.h - 6) : null,
     };
   }
 
@@ -710,6 +736,72 @@ export class World {
     });
   }
 
+  // The fire: a row of flames that rise and fall, brightest in the middle, clipped to the
+  // fireplace's opening, with a warm glow on the bricks around it and logs in front.
+  drawFire(ctx, top) {
+    const { P } = this;
+    const { x, y, w, h } = this.room.fire;
+    const t = this.reduced ? this.time * 0.2 : this.time;
+    const left = x * P;
+    const floor = top + (y + h) * P;
+    const f = noise(t * 5);
+    const r = (w * 1.1 + f * 3) * P;
+    ctx.globalAlpha = 0.2 + f * 0.08;
+    ctx.drawImage(this.fishGlow, left + (w * P) / 2 - r, floor - 4 * P - r, r * 2, r * 2);
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top + y * P, w * P, h * P);
+    ctx.clip();
+    for (let i = 1; i < w - 1; i += 1) {
+      const middle = 1 - Math.abs((i + 0.5) / w - 0.5) * 2;
+      const flick = noise(t * 7 + i * 0.9) * 0.6 + noise(t * 2.7 + i * 0.37) * 0.4;
+      const tall = Math.round((h - 3) * (0.2 + 0.8 * middle) * (0.4 + 0.6 * flick));
+      for (let j = 0; j < tall; j += 1) {
+        const k = j / tall;
+        ctx.fillStyle = k < 0.3 ? '#fff1a8' : k < 0.55 ? '#ffc23a' : k < 0.82 ? '#ff7a1e' : '#d8361e';
+        ctx.fillRect(left + i * P, floor - (j + 2) * P, P, P);
+      }
+    }
+    ctx.fillStyle = '#5a2e14';
+    ctx.fillRect(left + 2 * P, floor - 2 * P, (w - 4) * P, P);
+    ctx.fillStyle = '#7a4420';
+    ctx.fillRect(left + 3 * P, floor - 3 * P, Math.round(w * 0.4) * P, P);
+    ctx.fillRect(left + Math.round(w * 0.5) * P, floor - 3 * P, Math.round(w * 0.35) * P, P);
+    ctx.fillStyle = '#ff7a1e';
+    for (let i = 3; i < w - 3; i += 3) {
+      if (noise(t * 3 + i) > 0.55) ctx.fillRect(left + i * P, floor - P, P, P);
+    }
+    ctx.restore();
+  }
+
+  // The tree's and the garland's bulbs each fade between dim and lit on their own slow cycle, with
+  // a small glow of their colour; the star on top glows gently.
+  drawLights(ctx, top) {
+    const { P } = this;
+    const t = this.reduced ? this.time * 0.25 : this.time;
+    const r = 5 * P;
+    this.room.lights.forEach(({ x, y, c }, i) => {
+      const lit = smooth(0.32, 0.6, noise(t * 0.8 + i * 3.7));
+      if (lit <= 0.02) return;
+      const px = x * P;
+      const py = top + y * P;
+      ctx.globalAlpha = 0.3 * lit;
+      ctx.drawImage(this.lightGlows[c], px + P / 2 - r, py + P / 2 - r, r * 2, r * 2);
+      ctx.globalAlpha = lit;
+      ctx.fillStyle = art.LIGHT_COLOURS[c].on;
+      ctx.fillRect(px, py, P, P);
+    });
+    const { star } = this.room;
+    if (star) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
+      const sr = (9 + pulse * 2) * P;
+      ctx.globalAlpha = 0.28 + pulse * 0.12;
+      ctx.drawImage(this.lightGlows[1], star.x * P + P / 2 - sr, top + star.y * P + P / 2 - sr, sr * 2, sr * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   drawRoom(ctx, yS) {
     const { P } = this;
     const { wall, view, win, waterY } = this.room;
@@ -720,14 +812,21 @@ export class World {
       const gw = view.width * P;
       const gh = view.height * P;
       ctx.drawImage(view, gx, gy, gw, gh);
-      // Leaves blowing past outside, drawn small because they're far away.
+      // Leaves or snow blowing past outside, drawn small because they're far away.
       ctx.save();
       ctx.beginPath();
       ctx.rect(gx, gy, gw, gh);
       ctx.clip();
       const t = this.leafTime();
       const scale = Math.max(1, Math.round(P / 2));
-      for (const leaf of this.windowLeaves) {
+      for (const flake of this.windowSnow || []) {
+        const y = gy + ((flake.y + t * (0.04 + flake.v * 0.05)) % 1) * (gh + 4 * scale) - 2 * scale;
+        const sway = Math.sin(t * (0.6 + flake.sway) + flake.ph) * (2 + flake.sway * 4) * scale;
+        const x = gx + ((((flake.x * gw + t * 2 * scale + sway) % gw) + gw) % gw);
+        ctx.fillStyle = flake.near ? '#ffffff' : 'rgba(232,242,255,.75)';
+        ctx.fillRect(Math.round(x / scale) * scale, Math.round(y / scale) * scale, flake.near ? P : scale, flake.near ? P : scale);
+      }
+      for (const leaf of this.windowLeaves || []) {
         const y = gy + ((leaf.y + t * (0.07 + leaf.v * 0.08)) % 1) * (gh + 16 * scale) - 8 * scale;
         const sway = Math.sin(t * (0.8 + leaf.sway) + leaf.ph) * (4 + leaf.sway * 6) * scale;
         const x = gx + ((((leaf.x * gw + t * 9 * scale + sway) % gw) + gw) % gw);
@@ -736,7 +835,9 @@ export class World {
       ctx.restore();
     }
     ctx.drawImage(wall, 0, top, wall.width * P, wall.height * P);
+    if (this.room.fire) this.drawFire(ctx, top);
     this.drawCandles(ctx, top);
+    if (this.room.lights.length) this.drawLights(ctx, top);
   }
 
   // Shine on the tank's front glass, brightest at the rim and gone a little way under the surface.
@@ -1142,7 +1243,7 @@ export class World {
     }
     if (this.hat) {
       const h = this.hat;
-      ctx.drawImage(h, (art.HAT_AT.x - s.width / 2) * P, (art.HAT_AT.y - s.height / 2) * P, h.width * P, h.height * P);
+      ctx.drawImage(h, (this.hatAt.x - s.width / 2) * P, (this.hatAt.y - s.height / 2) * P, h.width * P, h.height * P);
     }
     ctx.restore();
   }

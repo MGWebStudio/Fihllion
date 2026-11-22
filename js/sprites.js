@@ -1147,3 +1147,737 @@ export function dressBoatForThanksgiving({ front }) {
     R: '#a8402a', O: '#e07b2c', Y: '#f2c14e', H: '#c2453a', E: '#1a0d08', F: '#e8a33a', w: '#d63a2e', B: '#7a4a26', b: '#56331a',
   }, BOAT.w - 26, 37);
 }
+
+// Christmas ------------------------------------------------------------------------------
+
+// Christmas Eve in the bowl's living room, lit by its own lights: dark green wallpaper, a pine
+// garland of bulbs along the ceiling, a decorated tree, a long mantel over a fireplace hung with
+// stockings, and a window onto a snowy night. The bulbs, the fire, the star and the snow outside
+// move live (world.js); everything else is painted once per screen size. The room is darker than
+// Thanksgiving's, so the title text turns light (style.css, [data-theme="christmas"]).
+const XMAS = {
+  wallTop: [16, 40, 30], wallLow: [34, 76, 54],
+  trim: '#e9dcc0', trimShade: '#b5a37c',
+  wood: '#4e2c18', woodLight: '#7c4c2a', woodDark: '#2a160c', woodEdge: '#a0703f',
+  curtain: '#9e1d2b', curtainLight: '#c4313f', curtainDark: '#621019',
+  brass: '#d8a843', brassDark: '#8a6420',
+  pine: '#1d5233', pineDark: '#113420', pineLight: '#2f7346', pineTip: '#56a06a',
+  bricks: ['#7c3427', '#8c3e2d', '#6a2b20', '#82392a'], mortar: '#3a1a14',
+  stone: '#a8977c', stoneLight: '#c4b496', stoneDark: '#7e705c',
+  red: '#d0283a', redDark: '#8e1420', gold: '#f2c14e', goldLight: '#ffe08a',
+};
+export const XMAS_WALL = { top: XMAS.wallTop, low: XMAS.wallLow };
+
+// The four bulb colours: lit, unlit, and the rgb of the glow. world.js twinkles them.
+export const LIGHT_COLOURS = [
+  { on: '#ff5a52', off: '#6e1d1f', glow: [255, 96, 84] },
+  { on: '#ffd34e', off: '#6e5418', glow: [255, 211, 92] },
+  { on: '#5fe08a', off: '#1d5630', glow: [100, 230, 140] },
+  { on: '#6cb4ff', off: '#1e3c70', glow: [110, 180, 255] },
+];
+
+// The goldfish's Santa hat. `x` is where it starts on the GOLDFISH grid, and its bottom row rests
+// on row 4, the top of the head, like the pilgrim hat. It's the shop's free Santa Hat too.
+export const SANTA_HAT = {
+  x: 16,
+  rows: [
+    'WW.........',
+    'WWK.KKK....',
+    '.KRKRRRK...',
+    '..KRRRRRK..',
+    '..KRRRRRRK.',
+    '..KrRRRRRK.',
+    '.KWWWWWWWWK',
+    '.KWwWWwWWwK',
+    '.KKKKKKKKKK',
+  ],
+  colours: { K: '#4a0e12', R: '#e0303a', r: '#a81c26', W: '#fff8f0', w: '#d9d2cc' },
+};
+export const santaHat = () => paint(SANTA_HAT.rows, SANTA_HAT.colours);
+
+// A repeatable 0..1 value for a pixel, so texture and decorations land the same way every time.
+const grain = (x, y) => {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+
+const XMAS_GARLAND_ROWS = 20; // the ceiling garland and its bulbs hang this far down
+const SHELF_ROWS = 4;
+
+// The view out of the window: a snowy night with a moon, pines on the hills and a cabin with its
+// lights on, painted at the size of the glass. Snow falls across it live.
+export function snowyView(w, h) {
+  const canvas = newCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  for (let y = 0; y < h; y += 2) fill(rgbText(blend([10, 18, 46], [48, 64, 112], Math.min(1, y / (h * 0.72)))), 0, y, w, 2);
+  for (let i = 0; i < Math.round((w * h) / 60); i += 1) {
+    fill(i % 3 ? 'rgba(220,232,255,.5)' : '#f2f6ff', Math.floor(grain(i, 1) * w), Math.floor(grain(i, 2) * h * 0.55));
+  }
+  const mx = w * 0.72;
+  const my = h * 0.2;
+  const mr = Math.max(3, Math.min(5, Math.round(w / 9)));
+  for (let y = 0; y < h * 0.5; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      if (inCircle(x, y, mx, my, mr)) fill('#f3edd2', x, y);
+      else if (inCircle(x, y, mx, my, mr + 2)) fill('rgba(244,236,200,.16)', x, y);
+    }
+  }
+  fill('#d8cfae', Math.round(mx), Math.round(my), 1, 1);
+  fill('#d8cfae', Math.round(mx - 2), Math.round(my + 1), 1, 1);
+  // Far hills in blue shadow, with snowy pines along them.
+  const hill = (x) => Math.round(h * 0.6 + Math.sin(x * 0.15) * 1.5 + Math.sin(x * 0.05 + 2) * 2.5);
+  for (let x = 0; x < w; x += 1) {
+    fill('#8fa3c4', x, hill(x), 1, h - hill(x));
+    fill('#b8c8e0', x, hill(x), 1, 1);
+  }
+  for (let i = 0, cx = 2; cx < w + 2; i += 1, cx += 5 + ((i * 7) % 4)) {
+    const th = 5 + ((i * 3) % 4);
+    const foot = hill(cx) + 2;
+    for (let r = 0; r < th; r += 1) {
+      const half = Math.floor(r / 2);
+      fill('#1e3550', cx - half, foot - th + r, half * 2 + 1, 1);
+      if (r === 0 || (r % 2 === 0 && r < th - 1)) fill('#e8f0fa', cx - half, foot - th + r, 1, 1);
+    }
+  }
+  // Near snow, and a cabin with its windows lit.
+  const near = (x) => Math.round(h * 0.82 + Math.sin(x * 0.11 + 1) * 1.4);
+  if (w >= 28) {
+    const cx = Math.round(w * 0.24);
+    const ground = near(cx);
+    fill('#4a2c1c', cx - 4, ground - 5, 9, 5);
+    fill('#ffcf6a', cx - 2, ground - 4, 2, 2);
+    fill('#ffcf6a', cx + 2, ground - 4, 1, 2);
+    fill('#e8f0fa', cx - 5, ground - 6, 11, 1);
+    fill('#e8f0fa', cx - 4, ground - 7, 9, 1);
+    fill('#d0dcec', cx - 3, ground - 8, 7, 1);
+    fill('#5a3a2a', cx + 2, ground - 10, 2, 3);
+    fill('rgba(255,207,106,.18)', cx - 4, ground, 9, 1);
+  }
+  for (let x = 0; x < w; x += 1) {
+    fill('#e8eff8', x, near(x), 1, h - near(x));
+    fill('#c4d2e6', x, near(x) + 2 + (x % 3 === 0 ? 1 : 0), 1, 1);
+  }
+  return canvas;
+}
+
+// Where the tree goes: as tall as it can stand (up to 72 rows) on the side of the room away from
+// the boat, with its star below whatever text is above it.
+function placeTree({ w, rimTop, text, boatAt, side }) {
+  const foot = rimTop - 1;
+  const boat = [boatAt - BOAT.w / 2 - 2, boatAt + BOAT.w / 2 + 2];
+  const ideal = side < 0 ? w * 0.1 : w * 0.9;
+  const centres = Array.from({ length: w }, (_, c) => c)
+    .filter((c) => (side < 0 ? c < boatAt : c > boatAt))
+    .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+  for (let height = Math.min(72, foot - XMAS_GARLAND_ROWS - 6); height >= 22; height -= 2) {
+    const half = Math.round(height * 0.34);
+    for (const cx of centres) {
+      const x0 = cx - half - 1;
+      const x1 = cx + half + 1;
+      if (x0 < 2 || x1 > w - 3 || (x1 >= boat[0] && x0 <= boat[1])) continue;
+      if (foot - height >= Math.max(XMAS_GARLAND_ROWS + 4, reach(text, x0 - 2, x1 + 2) + 3)) return { cx, foot, height, half };
+    }
+  }
+  return null;
+}
+
+// Where the window goes: across the room from the tree, high on the wall, under the text and clear
+// of the bowl. Its curtains reach 11 columns past each side.
+function placeWindow({ w, waterY, top, text, boatAt, tree }) {
+  const bowl = [boatAt - BOAT.bowl.r - 3, boatAt + BOAT.bowl.r + 3];
+  const bowlTop = waterY - (BOAT.waterline - BOAT.bowl.y) - BOAT.bowl.r - 3;
+  const ideal = tree && tree.cx > w / 2 ? w * 0.14 : w * 0.86;
+  const treeSpan = tree && [tree.cx - tree.half - 2, tree.cx + tree.half + 2];
+  const centres = Array.from({ length: w }, (_, c) => c).sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+  for (const gap of [16, 8]) {
+    for (let ww = Math.min(60, Math.max(34, Math.round(w * 0.15))); ww >= 30; ww -= 2) {
+      for (const cx of centres) {
+        const x = Math.round(cx - ww / 2);
+        const x0 = x - 11;
+        const x1 = x + ww + 11;
+        if (x0 < 1 || x1 > w - 2 || (treeSpan && x1 >= treeSpan[0] && x0 <= treeSpan[1])) continue;
+        let bottom = top - gap;
+        if (x + ww >= bowl[0] && x <= bowl[1]) bottom = Math.min(bottom, bowlTop);
+        const ceiling = Math.max(XMAS_GARLAND_ROWS + 4, reach(text, x0, x1) + 7);
+        const wh = Math.min(Math.round(ww * 1.25), bottom - ceiling);
+        if (wh >= 30) return { x, y: bottom - wh, w: ww, h: wh };
+      }
+    }
+  }
+  return null;
+}
+
+// Decides where everything goes. The mantel rises as high as it can (30 rows above the water)
+// while its widest gap still fits the gingerbread house and its candles under whatever is above.
+function planChristmas({ w, waterY, boatAt, boatOnRight, text }) {
+  const rimTop = waterY - 12;
+  const tree = placeTree({ w, rimTop, text, boatAt, side: boatOnRight ? -1 : 1 });
+  const house = MANTEL.house;
+  const centreRow = house.width + 2 * redCandle().width + 2 * DISH_GAP;
+  const textBottom = reach(text, 0, w);
+  let plan = null;
+  for (let rise = Math.max(15, Math.min(30, waterY - textBottom - 3)); rise >= 15; rise -= 1) {
+    const top = waterY - rise;
+    const base = top + 1;
+    const win = placeWindow({ w, waterY, top, text, boatAt, tree });
+    const half = rise < 24 ? BOAT.w / 2 + 2 : BOAT.bowl.r + 2;
+    const boatSpan = [Math.round(boatAt - half), Math.round(boatAt + half)];
+    const treeSpan = tree ? [tree.cx - tree.half - 1, tree.cx + tree.half + 1] : [-9, -9];
+    const above = [...text];
+    if (win) above.push({ c0: win.x - 11, c1: win.x + win.w + 11, row: win.y + win.h + 3 });
+    const caps = Array.from({ length: w }, (_, c) => (
+      c < 1 || c > w - 2 || (c >= boatSpan[0] && c <= boatSpan[1]) || (c >= treeSpan[0] && c <= treeSpan[1]) ? null : base - reach(above, c, c)));
+    let main = findRun(caps, w, redCandle().height + FLAME_ROWS, centreRow);
+    if (main) main.candles = true;
+    else if (rise === 15) main = findRun(caps, w, house.height, house.width);
+    if (main) main.maxH = Math.min(...caps.slice(main.l, main.r + 1));
+    const segments = [];
+    caps.forEach((maxH, c) => {
+      if (maxH === null || (main && c >= main.l && c <= main.r)) return;
+      const last = segments[segments.length - 1];
+      if (last && last.r === c - 1 && last.maxH === maxH) last.r = c;
+      else segments.push({ l: c, r: c, maxH });
+    });
+    plan = { rimTop, top, base, win, tree, boatSpan, treeSpan, segments, main };
+    if (main) break;
+  }
+  return plan;
+}
+
+// A red taper with a sprig of holly, in a brass holder. Its flame is drawn live.
+const redCandle = () => Object.assign(paint([
+  '.k..',
+  ...Array(8).fill('.Rr.'),
+  'GgRG',
+  '.BB.',
+  'bBBb',
+  'BBBB',
+], { k: '#3a2a1a', R: '#c8202e', r: '#8e1420', G: '#2f7a45', g: '#1d5233', B: '#d0a040', b: '#8a6420' }), { isCandle: true });
+
+const PRESENT_COLOURS = [
+  ['#c8202e', '#8e1420', '#ffd34e'],
+  ['#2f8a4f', '#1d5a34', '#fff8f0'],
+  ['#3d6fd0', '#26478e', '#ffd34e'],
+  ['#f2c14e', '#b8862a', '#c8202e'],
+  ['#f4f0e8', '#c9c2b4', '#2f8a4f'],
+];
+const smallPresent = ([C, c, r]) => paint([
+  '.r...r.',
+  '..rrr..',
+  'CCCrCCc',
+  'CCCrCCc',
+  'rrrrrrr',
+  'CCCrCCc',
+  'CCCrCCc',
+], { C, c, r });
+
+// What stands on the mantel. The gingerbread house goes in the middle, between two candles.
+const MANTEL = {
+  house: paint([
+    '.........W.........',
+    '........WrW........',
+    '.......WrprW.......',
+    '......WrrrrrW......',
+    '.....WrgrrrprW.....',
+    '....WrrrrrrrrrW....',
+    '...WrprrrgrrrprW...',
+    '..WWWWWWWWWWWWWWW..',
+    '...dDDDDDDDDDDDd...',
+    '...dDYYDDDDDYYDd...',
+    '...dDYYDWWWDYYDd...',
+    '...dDDDDoooDDDDd...',
+    '...dDpDDoooDDgDd...',
+    '...dDDDDooYDDDDd...',
+    '..WWWWWWWWWWWWWWW..',
+  ], { W: '#fff8f0', r: '#8a4a22', p: '#ff7aa8', g: '#4ac060', D: '#c07a3a', d: '#7a4420', Y: '#ffd46a', o: '#6a3418' }),
+  poinsettia: paint([
+    '....R.R....',
+    '.R..RRR..R.',
+    '.RRRrYrRRR.',
+    '..RrYYYrR..',
+    '.RRRrYrRRR.',
+    'GG.RRRRR.GG',
+    '.GGG.R.GGG.',
+    '..PPPPPPP..',
+    '..PpPPPpP..',
+    '...PPPPP...',
+  ], { R: '#d8283a', r: '#a01828', Y: '#f2d04a', G: '#2f7a45', P: '#d8a843', p: '#a87a28' }),
+  snowGlobe: paint([
+    '...ggg...',
+    '.ggbbbgg.',
+    '.gbbTbsg.',
+    'gbsTTTbbg',
+    'gbTTTTTsg',
+    'gbsbtbbbg',
+    '.gWWWWWg.',
+    '.BBBBBBB.',
+    'BkBBBBBkB',
+    'BBBBBBBBB',
+  ], { g: '#bfe3ef', b: '#4f86a8', s: '#ffffff', T: '#2f7a45', t: '#5a3a1a', W: '#f4f8ff', B: '#8a5530', k: '#5a3418' }),
+  nutcracker: paint([
+    '..KKK..',
+    '..KKK..',
+    '..KKK..',
+    '.yYYYy.',
+    '..fff..',
+    '..efe..',
+    '..WWW..',
+    '.RRRRR.',
+    'yRRyRRy',
+    '.RRyRR.',
+    '.RRyRR.',
+    '.KKKKK.',
+    '.BB.BB.',
+    '.BB.BB.',
+    '.BB.BB.',
+    '.KK.KK.',
+    'ggggggg',
+  ], { K: '#1a1418', y: '#d8a843', Y: '#ffd86a', f: '#f0c8a0', e: '#1a1418', W: '#f4f0e8', R: '#c8202e', B: '#2a4a9a', g: '#d8a843' }),
+  cookies: paint([
+    '.........ggg',
+    '.........WWg',
+    '.........WWg',
+    '..cCc....WWg',
+    '.cCdCc...WWg',
+    'cCcCcCc..WWg',
+    'PPPPPPPP.ggg',
+    '.pppppp.....',
+  ], { g: '#cfe7ea', W: '#fbfbf6', C: '#c8863a', c: '#a86a2a', d: '#4a2a18', P: '#f6f3ea', p: '#c9c4b4' }),
+  candyJar: paint([
+    '.R.W.R.',
+    '.W.R.W.',
+    '.R.W.R.',
+    'ggggggg',
+    'gWRWRWg',
+    'gRWRWRg',
+    'gWRWRWg',
+    'gRWRWRg',
+    '.ggggg.',
+  ], { g: '#cfe7ea', R: '#d8283a', W: '#fff8f0' }),
+  lantern: paint([
+    '...K...',
+    '..K.K..',
+    '.KKKKK.',
+    '.KyYyK.',
+    '.KYWYK.',
+    '.KYWYK.',
+    '.KyYyK.',
+    '.KKKKK.',
+    'KKKKKKK',
+  ], { K: '#1e1a1a', Y: '#ffd46a', y: '#e8a83a', W: '#fff4c4' }),
+};
+
+const STOCKING_ROWS = [
+  'WWWWW..',
+  'WwWwW..',
+  '.SSS...',
+  '.sss...',
+  '.SSS...',
+  '.sss...',
+  '.SSS...',
+  '.SSSS..',
+  '.SSSSss',
+  '.SSSSss',
+  '..SSSs.',
+];
+const STOCKING_COLOURS = [
+  { S: '#c8202e', s: '#f4f0e8', W: '#f4f0e8', w: '#cfc8bc' },
+  { S: '#2f8a4f', s: '#c8202e', W: '#f4f0e8', w: '#cfc8bc' },
+  { S: '#f4f0e8', s: '#c8202e', W: '#c8202e', w: '#8e1420' },
+];
+
+// The long mantel: its shelf, the brick below it down to the tank's rim, the fireplace under the
+// middle of the shelf, stockings along its edge, and everything standing on it. Returns where the
+// candle flames go and the fireplace's opening, where the fire is drawn live.
+function mantel(ctx, { w, plan }) {
+  const { rimTop, top, base, boatSpan, treeSpan, segments, main } = plan;
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    if (cw <= 0 || ch <= 0) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  const brickTop = top + SHELF_ROWS;
+  fill(XMAS.mortar, 0, brickTop, w, rimTop - brickTop);
+  for (let row = 0, y = brickTop; y < rimTop; row += 1, y += 3) {
+    for (let x = row % 2 ? -4 : 0; x < w; x += 8) {
+      fill(XMAS.bricks[Math.floor(grain(x, y) * XMAS.bricks.length)], x, y, 7, 2);
+    }
+  }
+  fill('rgba(0,0,0,.35)', 0, brickTop, w, 1);
+
+  let fire = null;
+  let gap = [-9, -9];
+  if (main && rimTop - brickTop >= 8) {
+    const mid = Math.round((main.l + main.r) / 2);
+    const fw = Math.max(14, Math.min(26, main.r - main.l - 8)) & ~1;
+    const fx = mid - fw / 2;
+    const fy = brickTop + 2;
+    fill(XMAS.stone, fx - 3, brickTop, fw + 6, rimTop - brickTop);
+    fill(XMAS.stoneLight, fx - 3, brickTop, fw + 6, 1);
+    fill(XMAS.stoneDark, fx + fw + 2, brickTop + 1, 1, rimTop - brickTop - 1);
+    fill('#160a07', fx, fy, fw, rimTop - fy);
+    for (let y = fy + 2; y < rimTop; y += 1) fill(`rgba(150,52,18,${(((y - fy) / (rimTop - fy)) * 0.45).toFixed(2)})`, fx + 1, y, fw - 2, 1);
+    fill(XMAS.stone, fx, fy, 2, 1);
+    fill(XMAS.stone, fx, fy + 1, 1, 1);
+    fill(XMAS.stone, fx + fw - 2, fy, 2, 1);
+    fill(XMAS.stone, fx + fw - 1, fy + 1, 1, 1);
+    fire = { x: fx, y: fy, w: fw, h: rimTop - fy };
+    gap = [fx - 5, fx + fw + 4];
+  }
+
+  // The shelf, with a pine rope along its front edge, berries where it's tied up.
+  fill(XMAS.woodEdge, 0, top, w, 1);
+  fill(XMAS.woodLight, 0, top + 1, w, 1);
+  fill(XMAS.wood, 0, top + 2, w, 1);
+  fill(XMAS.woodDark, 0, top + 3, w, 1);
+  for (let x = 0; x < w; x += 1) {
+    const y = top + 3 + Math.round(Math.sin(((x % 16) / 16) * Math.PI) * 2);
+    for (let dy = -1; dy <= 1; dy += 1) {
+      const g = grain(x, y + dy + 500);
+      if (dy !== 0 && g < 0.4) continue;
+      fill(dy < 0 && g > 0.65 ? XMAS.pineLight : dy > 0 ? XMAS.pineDark : g > 0.92 ? XMAS.pineTip : XMAS.pine, x, y + dy);
+    }
+    if (x % 16 === 0) {
+      fill(XMAS.red, x - 1, top + 2, 2, 1);
+      fill(XMAS.red, x, top + 3, 1, 1);
+    }
+  }
+
+  // A few stockings either side of the fireplace, only where they'd show above the tank's rim.
+  const shown = rimTop - (top + 6);
+  const centre = fire ? fire.x + fire.w / 2 : main ? (main.l + main.r) / 2 : null;
+  if (centre !== null && shown >= 6) {
+    const rows = STOCKING_ROWS.slice(0, shown);
+    const first = fire ? fire.w / 2 + 7 : 16;
+    let n = 0;
+    for (const dir of [-1, 1]) {
+      for (let k = 0; k < 3; k += 1) {
+        const x = Math.round(centre + dir * (first + k * 12) - (dir < 0 ? 7 : 0));
+        const clear = (span) => x + 7 < span[0] || x > span[1];
+        if (x < 1 || x + 7 > w - 1 || !clear(boatSpan) || !clear(treeSpan)) break;
+        fill(XMAS.brass, x + 2, top + 5, 1, 1);
+        stamp(ctx, rows, STOCKING_COLOURS[n % STOCKING_COLOURS.length], x, top + 6);
+        n += 1;
+      }
+    }
+  }
+
+  // What stands on the shelf: the gingerbread house between two candles in the middle, then one
+  // piece about every 30 columns along the rest, spread out evenly, each as tall as its gap allows.
+  const order = ['poinsettia', 'snowGlobe', 'nutcracker', 'cookies', 'lantern', 'candyJar'];
+  let next = 0;
+  let gifts = 0;
+  const pick = (maxH) => {
+    for (let k = 0; k < order.length; k += 1) {
+      const img = MANTEL[order[(next + k) % order.length]];
+      if (img.height <= maxH) {
+        next += k + 1;
+        return img;
+      }
+    }
+    const gift = smallPresent(PRESENT_COLOURS[gifts % PRESENT_COLOURS.length]);
+    gifts += 1;
+    return gift.height <= maxH ? gift : null;
+  };
+  const candles = [];
+  const put = (img, x) => {
+    ctx.drawImage(img, x, base - img.height + 1);
+    if (img.isCandle) candles.push({ x: x + 1, y: base - img.height });
+  };
+  const spread = (l, r, maxH) => {
+    const count = Math.floor((r - l + 7) / 30);
+    const picks = Array.from({ length: count }, () => pick(maxH)).filter(Boolean);
+    picks.forEach((img, i) => put(img, Math.round(l + ((r - l + 1) * (i + 0.5)) / picks.length - img.width / 2)));
+  };
+  if (main) {
+    const row = main.candles ? [redCandle(), MANTEL.house, redCandle()] : [MANTEL.house];
+    let x = Math.round((main.l + main.r + 1 - rowWidth(row)) / 2);
+    const rowL = x;
+    for (const img of row) {
+      put(img, x);
+      x += img.width + DISH_GAP;
+    }
+    spread(main.l, rowL - 6, main.maxH);
+    spread(x + 3, main.r, main.maxH);
+  }
+  segments.filter((seg) => seg !== main).sort((a, b) => b.r - b.l - (a.r - a.l))
+    .forEach((seg) => spread(seg.l, seg.r, seg.maxH));
+  return { candles, fire };
+}
+
+const ORNAMENTS = [['#d0283a', '#ff8a8a'], ['#f2c14e', '#fff1b0'], ['#3d7be0', '#a8cbff'], ['#d9e4ec', '#ffffff']];
+
+// A decorated tree `height` rows tall from its star to its lowest boughs, which reach `half`
+// columns each side of `cx`. Its trunk goes down behind the tank's rim, with presents in front.
+// Its lights are added to `lights`; returns where the star is.
+function christmasTree(ctx, { cx, foot, height, half, rimTop, lights, litFrom }) {
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  const top = foot - height;
+  const foliageTop = top + 4;
+  const span = foot - foliageTop;
+  const tiers = height < 34 ? 3 : 4;
+  const tierH = Math.round(span * (tiers === 3 ? 0.5 : 0.4));
+  const leaf = new Set();
+  const key = (x, y) => `${x},${y}`;
+  fill('#4a2c18', cx - 2, foot - 3, 5, rimTop - foot + 6);
+  fill('#6a4024', cx - 2, foot - 3, 2, rimTop - foot + 6);
+  // Bottom tier first, so each one above hangs over the one below and shades it.
+  for (let i = tiers - 1; i >= 0; i -= 1) {
+    const t0 = Math.round(foliageTop + (i * (span - tierH)) / (tiers - 1));
+    const t1 = i === tiers - 1 ? foot : t0 + tierH;
+    const hw = half * (0.4 + (0.6 * i) / (tiers - 1));
+    for (let y = t0; y <= t1; y += 1) {
+      const k = (y - t0 + 1) / (t1 - t0 + 1);
+      const wy = Math.round(hw * (i === 0 ? k : 0.18 + 0.82 * k));
+      for (let x = cx - wy; x <= cx + wy; x += 1) {
+        if (y === t1 && (x + y) % 2 && Math.abs(x - cx) > 1) continue;
+        const u = ((x - cx) / Math.max(1, wy)) * litFrom;
+        const g = grain(x, y);
+        let colour = XMAS.pine;
+        if (u > 0.5 || g < 0.1) colour = XMAS.pineLight;
+        if (u < -0.55) colour = XMAS.pineDark;
+        if (g > 0.95 || (y === t1 && u > -0.4)) colour = XMAS.pineTip;
+        fill(colour, x, y);
+        leaf.add(key(x, y));
+      }
+    }
+    if (i < tiers - 1) {
+      for (let x = cx - Math.round(hw); x <= cx + Math.round(hw); x += 1) {
+        if (leaf.has(key(x, t1 + 1)) && (x + t1) % 2 === 0) fill(XMAS.pineDark, x, t1 + 1);
+      }
+    }
+  }
+  // Gold bead garlands, swagged across the boughs.
+  [0.3, 0.55, 0.8].forEach((at, s) => {
+    const slope = s % 2 ? 0.28 : -0.28;
+    for (let x = cx - half; x <= cx + half; x += 1) {
+      const y = Math.round(foliageTop + at * span + (x - cx) * slope);
+      if (leaf.has(key(x, y)) && x % 2 === 0) fill(x % 4 ? XMAS.gold : XMAS.goldLight, x, y);
+    }
+  });
+  // Baubles, then lights in the boughs between them.
+  const taken = new Set();
+  let n = 0;
+  for (let y = foliageTop + 5; y < foot - 2; y += 5) {
+    for (let x = cx - half + ((y / 5) % 2 ? 2 : 5); x < cx + half; x += 7) {
+      const bx = x + Math.floor(grain(x, y) * 3) - 1;
+      const cells = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([dx, dy]) => key(bx + dx, y + dy));
+      if (!cells.every((cell) => leaf.has(cell))) continue;
+      const [colour, shine] = ORNAMENTS[n % ORNAMENTS.length];
+      fill(colour, bx, y, 2, 2);
+      fill(shine, bx, y);
+      cells.forEach((cell) => taken.add(cell));
+      n += 1;
+    }
+  }
+  for (let y = foliageTop + 3; y < foot - 1; y += 4) {
+    for (let x = cx - half + (y % 2 ? 1 : 3); x <= cx + half; x += 5) {
+      const lx = x + (grain(x, y + 7) > 0.5 ? 1 : 0);
+      if (!leaf.has(key(lx, y)) || taken.has(key(lx, y))) continue;
+      const c = (lights.length * 3 + lx) % LIGHT_COLOURS.length;
+      fill(LIGHT_COLOURS[c].off, lx, y);
+      lights.push({ x: lx, y, c });
+    }
+  }
+  stamp(ctx, ['..Y..', '.YYY.', 'YYWYY', '.YYY.', '.Y.Y.'], { Y: '#ffd34e', W: '#fff8e0' }, cx - 2, top);
+  // Presents under the tree, standing behind the rim.
+  const bw = Math.max(6, Math.min(11, Math.round(half * 0.5)));
+  const gifts = [
+    { x: cx - half + 1, w: bw, h: Math.round(bw * 0.8), c: 0 },
+    { x: cx + half - bw, w: bw + 1, h: Math.round(bw * 0.7), c: 2 },
+    { x: cx - Math.round(bw * 0.4), w: bw - 2, h: Math.round(bw * 0.6), c: 3 },
+  ];
+  gifts.forEach(({ x, w: gw, h: gh, c }) => {
+    const [body, shade, ribbon] = PRESENT_COLOURS[c];
+    const y = rimTop + 2 - gh;
+    fill(body, x, y, gw, gh);
+    fill(shade, x + gw - 1, y, 1, gh);
+    const rx = x + Math.floor(gw / 2);
+    fill(ribbon, rx, y, 1, gh);
+    fill(ribbon, x, y + Math.floor(gh * 0.4), gw, 1);
+    for (const [dx, dy] of [[-2, -2], [-1, -1], [0, -1], [1, -1], [2, -2]]) fill(ribbon, rx + dx, y + dy);
+  });
+  return { x: cx, y: top + 2 };
+}
+
+// A pine garland swagged along the ceiling between red bows, with a bulb hanging every 8 columns.
+function ceilingGarland(ctx, w, lights) {
+  const fill = (color, x, y) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, 1, 1);
+  };
+  const swags = Math.max(2, Math.round(w / 90));
+  for (let s = 0; s < swags; s += 1) {
+    const x0 = Math.round((s * w) / swags);
+    const x1 = Math.round(((s + 1) * w) / swags);
+    const half = (x1 - x0) / 2;
+    const cord = (x) => Math.round(5 + 7 * (1 - ((x - x0 - half) / half) ** 2));
+    for (let x = x0; x <= x1; x += 1) {
+      const y = cord(x);
+      for (let dy = -2; dy <= 2; dy += 1) {
+        const g = grain(x, y + dy);
+        if (Math.abs(dy) === 2 && g < 0.55) continue;
+        fill(dy < 0 && g > 0.6 ? XMAS.pineLight : dy > 0 && g > 0.5 ? XMAS.pineDark : g > 0.9 ? XMAS.pineTip : XMAS.pine, x, y + dy);
+      }
+    }
+    for (let x = x0 + 4; x < x1 - 2; x += 8) {
+      const y = cord(x) + 3;
+      const c = lights.length % LIGHT_COLOURS.length;
+      fill('#3a3a3a', x, y - 1);
+      fill(LIGHT_COLOURS[c].off, x, y);
+      lights.push({ x, y, c });
+    }
+    stamp(ctx, ['RRR.RRR', 'RrRRRrR', '.RRrRR.', '..R.R..', '.R...R.'], { R: XMAS.red, r: XMAS.redDark }, x0 - 3, 3);
+  }
+}
+
+// The window: frosted glass onto the night, a white frame, a sill, and red velvet curtains.
+function xmasWindow(ctx, win) {
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  const { x, y, w: ww, h: wh } = win;
+  ctx.clearRect(x + 3, y + 3, ww - 6, wh - 6);
+  // Frost creeping in from the corners of the glass.
+  const gx0 = x + 3;
+  const gy0 = y + 3;
+  const gx1 = x + ww - 4;
+  const gy1 = y + wh - 4;
+  for (const [cx, cy, dx, dy] of [[gx0, gy0, 1, 1], [gx1, gy0, -1, 1], [gx0, gy1, 1, -1], [gx1, gy1, -1, -1]]) {
+    for (let i = 0; i < 6; i += 1) {
+      for (let j = 0; j < 6 - i; j += 1) {
+        if (grain(cx + i * dx, cy + j * dy) < 0.75 - (i + j) * 0.08) fill('rgba(228,240,255,.5)', cx + i * dx, cy + j * dy);
+      }
+    }
+  }
+  fill(XMAS.trimShade, x, y, ww, 3);
+  fill(XMAS.trimShade, x, y + wh - 3, ww, 3);
+  fill(XMAS.trimShade, x, y, 3, wh);
+  fill(XMAS.trimShade, x + ww - 3, y, 3, wh);
+  fill(XMAS.trim, x + 1, y + 1, ww - 2, 1);
+  fill(XMAS.trim, x + 1, y + 1, 1, wh - 2);
+  fill(XMAS.trim, x + ww - 2, y + 1, 1, wh - 2);
+  const midX = x + Math.floor(ww / 2) - 1;
+  const midY = y + 3 + Math.round((wh - 6) * 0.42);
+  fill(XMAS.trim, midX, y + 3, 2, wh - 6);
+  fill(XMAS.trim, x + 3, midY, ww - 6, 2);
+  fill(XMAS.trimShade, midX + 1, y + 3, 1, wh - 6);
+  fill(XMAS.trim, x - 3, y + wh, ww + 6, 2);
+  fill(XMAS.trimShade, x - 3, y + wh + 2, ww + 6, 1);
+  fill('rgba(0,0,0,.25)', x - 2, y + wh + 3, ww + 4, 1);
+  // Curtains gathered with gold ties, hanging from a brass rod.
+  const rodY = y - 4;
+  fill(XMAS.brassDark, x - 9, rodY, ww + 18, 2);
+  fill(XMAS.brass, x - 9, rodY, ww + 18, 1);
+  fill(XMAS.brass, x - 11, rodY - 1, 2, 4);
+  fill(XMAS.brass, x + ww + 9, rodY - 1, 2, 4);
+  const tieY = y + Math.round(wh * 0.56);
+  const bottom = y + wh + 6;
+  for (let row = rodY + 2; row < bottom; row += 1) {
+    const into = row < tieY
+      ? 8 - Math.round(((row - rodY) / (tieY - rodY)) * 9)
+      : -1 + Math.round(((row - tieY) / (bottom - tieY)) * 4);
+    for (let i = 0; i < 8 + into; i += 1) {
+      const fold = i % 3 === 0 ? XMAS.curtainDark : i % 3 === 1 ? XMAS.curtainLight : XMAS.curtain;
+      fill(fold, x - 8 + i, row);
+      fill(fold, x + ww + 7 - i, row);
+    }
+  }
+  fill(XMAS.gold, x - 8, tieY, 7, 2);
+  fill(XMAS.gold, x + ww + 1, tieY, 7, 2);
+}
+
+// Everything above the water, painted once per screen size at sprite scale. The window's glass is
+// left clear so the view and its snow can be drawn underneath. Rows from waterY down sit behind
+// the waves.
+export function christmasRoom({ w, h, waterY, boatAt, boatOnRight, text }) {
+  const plan = planChristmas({ w, waterY, boatAt, boatOnRight, text });
+  const { rimTop, win, tree } = plan;
+  const canvas = newCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  const fill = (color, x, y, cw = 1, ch = 1) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, cw, ch);
+  };
+  const lights = [];
+
+  // Wallpaper: dark green, deeper toward the ceiling, with pale pinstripes and small gold diamonds.
+  for (let y = 0; y < h; y += 2) {
+    const t = Math.min(1, Math.floor((y / rimTop) * 14) / 14);
+    fill(rgbText(blend(XMAS.wallTop, XMAS.wallLow, t)), 0, y, w, 2);
+  }
+  for (let x = 0; x < w; x += 16) {
+    fill('rgba(255,236,190,.06)', x, 0, 1, h);
+    fill('rgba(255,236,190,.06)', x + 3, 0, 1, h);
+    for (let y = 14 + ((x / 16) % 2) * 9; y < rimTop; y += 18) {
+      fill('rgba(232,190,96,.16)', x + 9, y, 1, 3);
+      fill('rgba(232,190,96,.16)', x + 8, y + 1, 3, 1);
+    }
+  }
+
+  // Crown moulding along the ceiling.
+  fill(XMAS.trimShade, 0, 0, w, 1);
+  fill(XMAS.trim, 0, 1, w, 2);
+  fill(XMAS.trimShade, 0, 3, w, 1);
+  fill('rgba(0,0,0,.3)', 0, 4, w, 1);
+
+  if (win) xmasWindow(ctx, win);
+  ceilingGarland(ctx, w, lights);
+  const { candles, fire } = mantel(ctx, { w, plan });
+  const star = tree ? christmasTree(ctx, { ...tree, rimTop, lights, litFrom: tree.cx < w / 2 ? 1 : -1 }) : null;
+
+  // The back rim of the tank, with the wall showing through the glass below it.
+  fill(XMAS.woodLight, 0, rimTop, w, 1);
+  fill(XMAS.wood, 0, rimTop + 1, w, 2);
+  fill(XMAS.woodDark, 0, rimTop + 3, w, 1);
+  fill('rgba(127,231,220,.22)', 0, rimTop + 4, w, h - rimTop - 4);
+  fill('rgba(240,255,250,.5)', 0, rimTop + 4, w, 1);
+
+  return { canvas, candles, win, lights, fire, star };
+}
+
+// Two presents on the bow and a little lit tree on the stern, painted onto the boat's front layer.
+export function dressBoatForChristmas({ front }) {
+  const ctx = front.getContext('2d');
+  stamp(ctx, [
+    '..Y...Y..',
+    '...YYY...',
+    'RRRRYRRRd',
+    'RRRRYRRRd',
+    'YYYYYYYYY',
+    'RRRRYRRRd',
+    'RRRRYRRRd',
+  ], { R: '#c8202e', d: '#8e1420', Y: '#ffd34e' }, 12, 42);
+  stamp(ctx, [
+    '.W.W..',
+    '..W...',
+    'GGWGGg',
+    'WWWWWW',
+    'GGWGGg',
+    'GGWGGg',
+  ], { G: '#2f9a55', g: '#1d6a38', W: '#fff8f0' }, 22, 43);
+  stamp(ctx, [
+    '.....Y.....',
+    '....YYY....',
+    '.....G.....',
+    '....GGg....',
+    '...GRGGg...',
+    '....GGg....',
+    '...GGGBg...',
+    '..GGYGGGg..',
+    '...GGGGg...',
+    '..GGGGRGg..',
+    '.GBGGGGGYg.',
+    'GGGGGGGGGgg',
+    '.....T.....',
+    '....PPP....',
+  ], { Y: '#ffd34e', G: '#2f7a45', g: '#1d5233', R: '#ff5a52', B: '#6cb4ff', T: '#5a3a1a', P: '#c8202e' }, BOAT.w - 25, 35);
+}
