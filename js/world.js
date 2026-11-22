@@ -164,6 +164,14 @@ export class World {
     this.windowSnow = Array.from({ length: 40 }, (_, i) => ({
       x: hash(2400 + i), y: hash(2450 + i), v: hash(2500 + i), sway: hash(2550 + i), ph: hash(2600 + i) * Math.PI * 2, near: hash(2650 + i) > 0.72,
     }));
+    // Lost baubles, candy canes and cookies bob on the surface and sink, like Thanksgiving's leaves.
+    this.leafSprites = art.trinkets();
+    const trinket = (i, seed) => ({
+      x: hash(seed + i), y: hash(seed + 50 + i), v: hash(seed + 100 + i), sway: hash(seed + 150 + i),
+      ph: hash(seed + 200 + i) * Math.PI * 2, sprite: Math.floor(hash(seed + 250 + i) * this.leafSprites.length),
+    });
+    this.floatLeaves = Array.from({ length: 4 }, (_, i) => trinket(i, 2800));
+    this.seaLeaves = Array.from({ length: 10 }, (_, i) => trinket(i, 3100));
   }
 
   // The bowl moves indoors: a dining room with leaves falling past the window, a pilgrim hat,

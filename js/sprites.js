@@ -1881,3 +1881,18 @@ export function dressBoatForChristmas({ front }) {
     '....PPP....',
   ], { Y: '#ffd34e', G: '#2f7a45', g: '#1d5233', R: '#ff5a52', B: '#6cb4ff', T: '#5a3a1a', P: '#c8202e' }, BOAT.w - 25, 35);
 }
+
+// Lost decorations that bob on the surface and sink through the shallows, the way Thanksgiving's
+// leaves do: baubles, candy canes, stars and gingerbread men.
+export function trinkets() {
+  const bauble = (B, b) => paint(['..g..', '.ggg.', '.BBB.', 'BWBBB', 'BBBBb', '.Bbb.'], { g: '#d8a843', B, b, W: '#ffffff' });
+  return [
+    bauble('#d0283a', '#8e1420'),
+    bauble('#3d7be0', '#26478e'),
+    bauble('#f2c14e', '#b8862a'),
+    bauble('#2f9a55', '#1d6a38'),
+    paint(['.RW.', 'W..R', 'R..W', '...R', '...W', '...R', '...W', '...R'], { R: '#d8283a', W: '#fff8f0' }),
+    paint(['..Y..', '.YYY.', 'YYWYY', '.YYY.', '.Y.Y.'], { Y: '#ffd34e', W: '#fff8e0' }),
+    paint(['..ccc..', '..ece..', 'ccccccc', '.cWcWc.', '..ccc..', '.cc.cc.', '.c...c.'], { c: '#c07a3a', e: '#2a1408', W: '#fff8f0' }),
+  ];
+}
