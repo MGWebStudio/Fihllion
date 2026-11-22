@@ -139,7 +139,7 @@ export const SKINS = [
 
 export const HATS = [
   {
-    // The same hat the goldfish wears in the Christmas room (sprites.js).
+    // The same hat the goldfish wears on the Christmas lake (sprites.js).
     id: 'santa', name: 'Santa Hat', rarity: 'free', season: 'christmas',
     x: SANTA_HAT.x, rows: SANTA_HAT.rows, colours: SANTA_HAT.colours,
   },
