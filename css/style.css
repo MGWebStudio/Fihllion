@@ -209,6 +209,9 @@ body[data-screen="results"] #btnSound, body[data-screen="results"] #btnMenu { di
   letter-spacing: .06em; text-transform: uppercase; color: #8a2f0f;
 }
 .title-sky.is-compact .theme-note { margin-top: 6px; }
+/* Christmas Eve's living room is lit by its own lights, so the title text turns light. */
+[data-theme="christmas"] .tagline { color: #f6ead0; }
+[data-theme="christmas"] .theme-note { color: #ffcf5a; }
 .title-sea {
   flex: 1 1 auto; min-height: 0; width: 100%;
   display: flex; flex-direction: column; align-items: center;
