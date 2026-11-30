@@ -13,6 +13,7 @@ import { findServer, post } from './server.js';
 import { activeTheme } from './theme.js';
 import { CHANGELOG } from './changelog.js';
 import { POLL, pollOpen } from './poll.js';
+import { ruleFor } from './rules.js';
 import { NOTE } from './note.js';
 import { voiceSupported, listen, stopListening, isListening } from './voice.js';
 import { drawLogo, paintIcon, iconURL, champion, goldfish } from './sprites.js';
@@ -246,16 +247,21 @@ function refreshTitle() {
   G.today = content.calendar.dayNumber(currentDate());
   const arrow = '<span aria-hidden="true">▼</span>';
   el.rankedLine.hidden = !ranked.available || PRETEND_DAY;
-  // On a phone the big button is Endless, and the line under it says where the Daily went.
-  el.dailyTag.classList.toggle('is-endless', ON_PHONE);
-  el.btnEndless.hidden = ON_PHONE;
-  if (ON_PHONE) {
+  // On a phone, and for a banned player, the big button is Endless, and the line under it says
+  // where the Daily went. A banned player doesn't get the Archive or the feedback box either.
+  const banned = !PRETEND_DAY && isBanned();
+  const endlessOnly = ON_PHONE || banned;
+  el.dailyTag.classList.toggle('is-endless', endlessOnly);
+  el.btnEndless.hidden = endlessOnly;
+  el.btnArchive.hidden = banned;
+  el.btnFeedback.hidden = !ranked.available || banned;
+  if (endlessOnly) {
     const current = store.get('endless.current');
     el.dailyTag.textContent = 'Endless · practice';
     el.dailyTag.classList.remove('is-ranked');
     el.btnBegin.innerHTML = `${current && !current.done && !isFresh(current) ? 'Keep diving' : 'Play Endless'} ${arrow}`;
-    el.rankedLine.innerHTML = '<span class="ranked-off">The Daily is on computers only</span> · Leaderboard';
-    el.diveLabel.textContent = 'The Daily is on computers only';
+    el.rankedLine.innerHTML = banned ? BANNED_LINE : '<span class="ranked-off">The Daily is on computers only</span> · Leaderboard';
+    el.diveLabel.textContent = banned ? 'Endless only' : 'The Daily is on computers only';
     el.diveLabel.hidden = !el.rankedLine.hidden;
     prefetch();
     return;
@@ -283,7 +289,8 @@ function refreshTitle() {
   }
   // Before the dive starts, the tag above the button already says which dive it is.
   el.diveLabel.hidden = !started;
-  if (started && isRanked) el.rankedLine.innerHTML = `<span aria-hidden="true">★</span> Ranked as <b>${esc(me?.name || '')}</b> · Leaderboard`;
+  if (banned) el.rankedLine.innerHTML = BANNED_LINE;
+  else if (started && isRanked) el.rankedLine.innerHTML = `<span aria-hidden="true">★</span> Ranked as <b>${esc(me?.name || '')}</b> · Leaderboard`;
   else if (started) el.rankedLine.innerHTML = '<span class="ranked-off">Just for fun today</span> · Leaderboard';
   else if (me) el.rankedLine.innerHTML = `Playing as <b>${esc(me.name)}</b> · Leaderboard`;
   else el.rankedLine.innerHTML = '<span aria-hidden="true">★</span> Leaderboard · Add your name';
@@ -415,7 +422,6 @@ function rankedTrouble(error, reply) {
   const midnight = error === 'day' && G.dive && reply?.today > G.dive.day;
   const messages = {
     unknown: 'The server doesn’t know your name anymore. Put it in again to play ranked.',
-    banned: 'This name was removed, so today’s dive can’t be ranked.',
     day: midnight ? 'Midnight passed, so that ranked dive is over. Today’s is ready.'
       : 'Your device’s date doesn’t match today’s Daily, so ranked can’t start. Check the date and time.',
     unreachable: BLOCKED_NETWORK,
@@ -441,16 +447,29 @@ function rankedTrouble(error, reply) {
       return;
     }
   }
-  if (error === 'unknown' || error === 'banned') {
+  // Banned: the device keeps its name, so the player can appeal, and from now on plays Endless only.
+  if (error === 'banned') {
+    G.rankedStatus = { ...(G.rankedStatus || {}), banned: true };
+    store.set('ranked.banned', true);
+    if (dive && dive.mode === 'daily' && dive.day === G.today && isFresh(dive)) {
+      delete dive.choice;
+      dive.ranked = false;
+      saveDive(dive);
+    }
+    goHome();
+    openBan();
+    return;
+  }
+  if (error === 'unknown') {
     ranked.forget();
+    store.remove('ranked.banned');
     // Nothing answered yet, so the choice reopens and they put in a name (or play for fun).
     if (dive && dive.mode === 'daily' && dive.day === G.today && isFresh(dive)) {
       delete dive.choice;
       dive.ranked = false;
       saveDive(dive);
       goHome();
-      openDailyChoice(error === 'banned' ? 'That name was removed. Put in a new one to play ranked.'
-        : 'The server doesn’t know your name anymore. Put it in again to play ranked.');
+      openDailyChoice('The server doesn’t know your name anymore. Put it in again to play ranked.');
       return;
     }
   }
@@ -698,7 +717,9 @@ const TOO_VAGUE = {
 };
 
 function noBites(raw, reason = null) {
-  el.feedback.textContent = TOO_VAGUE[reason] || `No bites on “${raw}”. Try again.`;
+  // A guess that breaks a spelling rule says which rule ("It needs a Z.").
+  const rule = reason === 'rule' && G.prompt ? ruleFor(G.prompt) : null;
+  el.feedback.textContent = rule ? `No bites on “${raw}”. ${rule.says}` : TOO_VAGUE[reason] || `No bites on “${raw}”. Try again.`;
   el.feedback.classList.add('is-bad');
   el.answerForm.classList.remove('is-shaking');
   void el.answerForm.offsetWidth;
@@ -1397,6 +1418,7 @@ function stopBoardPolling() {
 }
 
 function openBoard() {
+  if (blockedByBan()) return;
   const me = ranked.player();
   const request = G.rankedStatus?.request;
   const note = ON_PHONE ? '<p class="board-note">The Daily and ranked are on computers only. On a phone, play Endless.</p>'
@@ -1487,23 +1509,40 @@ function wireNickForm(done, save = ranked.join) {
 
 const PAUSED = 'Ranked is paused for this name for now. You can still play today’s Daily just for fun.';
 
-// What the server says about this device's name: paused, asked to pick a new one, or not yet
-// through the name question (real name or anonymous). Checked when the game opens and before each
-// Daily. Also brings over a new name the admin gave it, like an anonymous one.
+// What the server says about this device's name: banned, paused, asked to pick a new one, or not
+// yet through the name question (real name or anonymous). Checked when the game opens and before
+// each Daily. Also brings over a new name the admin gave it, like an anonymous one.
 async function checkRanked() {
   if (!ranked.available || PRETEND_DAY || !ranked.player()) return null;
   try {
     const status = await ranked.status();
     if (!status || status.error) return null;
+    if (status.banned) {
+      G.rankedStatus = { banned: true, appeal: status.appeal || null, until: status.until || null, messages: messagesIn(status) };
+      store.set('ranked.banned', status.until || true);
+      return G.rankedStatus;
+    }
+    const wasBanned = Boolean(store.get('ranked.banned'));
+    store.remove('ranked.banned');
     const before = ranked.player()?.name;
     ranked.syncName(status.name);
     if (before && status.name && before !== status.name) notice(`Your name on the leaderboard is ${status.name} now.`);
-    G.rankedStatus = { paused: Boolean(status.paused), rename: status.rename || null, nameCheck: Boolean(status.nameCheck), request: status.request || null };
+    G.rankedStatus = { paused: Boolean(status.paused), rename: status.rename || null, nameCheck: Boolean(status.nameCheck), request: status.request || null,
+      messages: messagesIn(status) };
     // A name request the admin turned down is said once. An approved one shows up as the new name above.
     const request = status.request;
     if (request?.state === 'no' && store.get('ranked.requestSaid') !== request.name) {
       store.set('ranked.requestSaid', request.name);
       notice(`Your request for ${request.name} wasn’t approved. You can ask for a different name from the leaderboard.`);
+    }
+    // A lifted ban is said once: by an appeal, or a timed one that ran out. An appeal lifted with a
+    // note from the admin is said in a sheet instead, when one can open (sayAppealReply).
+    if (status.appeal?.state === 'yes' && store.get('ranked.appealSaid') !== status.appeal.at) {
+      store.set('ranked.appealSaid', status.appeal.at);
+      if (status.appeal.reply) store.set('ranked.appealReply', String(status.appeal.reply));
+      else notice('Your appeal went through. You’re back on the leaderboard.');
+    } else if (wasBanned) {
+      notice('Your ban is over. Everything’s open again.');
     }
     return G.rankedStatus;
   } catch (error) {
@@ -1630,6 +1669,7 @@ const RANKED_RULES = '<p class="choice-rules">One try · No photos · Leaving th
 
 // Before each Daily: ranked, on the leaderboard, or just for fun with photos.
 function openDailyChoice(problem = '') {
+  if (blockedByBan()) return;
   const me = ranked.player();
   const paused = Boolean(me && G.rankedStatus?.paused);
   const forced = G.rankedStatus?.rename === 'forced';
@@ -1667,6 +1707,7 @@ function openDailyChoice(problem = '') {
   $('choiceRanked')?.addEventListener('click', () => choose('ranked'));
   $('choiceNormal').addEventListener('click', () => choose('normal'));
   $('choiceRename')?.addEventListener('click', () => { audio.click(); openRename({ then: () => openDailyChoice() }); });
+
   wireNickForm(() => choose('ranked'));
   if (problem && $('nickError')) $('nickError').textContent = problem;
   const section = el.sheet.querySelector('.choice-ranked');
@@ -1674,9 +1715,11 @@ function openDailyChoice(problem = '') {
   if (me) {
     checkRanked().then((status) => {
       if (!status || !section.isConnected) return;
-      const nowPaused = status.paused;
-      const nowRename = !nowPaused && (status.rename === 'forced' || status.nameCheck);
-      if (nowPaused !== paused || nowRename !== mustRename) openDailyChoice(problem);
+      // Banned meanwhile: openDailyChoice shows the ban instead.
+      const nowBanned = Boolean(status.banned);
+      const nowPaused = !nowBanned && Boolean(status.paused);
+      const nowRename = !nowBanned && !nowPaused && Boolean(status.rename === 'forced' || status.nameCheck);
+      if (nowBanned || nowPaused !== paused || nowRename !== mustRename) openDailyChoice(problem);
     });
   }
   findServer().then((base) => {
@@ -1691,8 +1734,160 @@ function openDailyChoice(problem = '') {
   });
 }
 
+// Banned ---------------------------------------------------------------------------------
+// A banned player plays Endless and nothing else: the Daily, the Archive, the leaderboard, the
+// feedback box and the poll are shut, and so is signing up a name. The game says so when it opens
+// (once a day, and again when an appeal is turned down) and from the line under the big button,
+// each time with a way to appeal. The admin answers on the dashboard, and the answer shows up here.
+// The device remembers the ban (ranked.banned), so it holds from the moment the game opens, before
+// the server has answered.
+const BANNED_LINE = '<span class="ranked-off">Banned · Endless only</span> · Appeal';
+const APPEAL_MAX = 600;
+const sentOn = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const sentAt = (ms) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const banOver = (until) => Boolean(until && Date.now() >= until);
+const isBanned = () => Boolean(ranked.available && ranked.player() && G.rankedStatus?.banned && !banOver(G.rankedStatus.until));
+const banEnds = (ms) => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// For anything a banned player can't open: shows the ban instead. Says whether it did.
+function blockedByBan() {
+  if (!isBanned()) return false;
+  openBan();
+  return true;
+}
+
+function openBan() {
+  const me = ranked.player();
+  const appeal = G.rankedStatus?.appeal;
+  const waiting = appeal?.state === 'waiting';
+  const until = G.rankedStatus?.until;
+  openSheet('You’re banned', `<div class="fb-form">
+      <p class="nick-lead">${until
+    ? `“${esc(me?.name || '')}” is banned until ${esc(banEnds(until))}. Until then you can play Endless, but the Daily, the Archive, the leaderboard and the feedback box are off for you.`
+    : `“${esc(me?.name || '')}” is banned. You can still play Endless, but the Daily, the Archive, the leaderboard and the feedback box are off for you.`}</p>
+      ${waiting ? `<p class="choice-off" role="status">Your appeal was sent ${esc(sentOn(appeal.at))}. The answer will show up here.</p>`
+        : `${appeal?.state === 'no' ? '<p class="choice-off" role="status">Your appeal was turned down. You can send another.</p>' : ''}
+          <p class="nick-lead">Think it’s a mistake? Send an appeal and it’ll be looked at.</p>
+          <button id="banAppeal" class="btn btn-primary fb-send" type="button">Appeal</button>`}
+      <button id="banDone" class="btn btn-quiet fb-send" type="button">${waiting ? 'OK' : 'Not now'}</button>
+    </div>`);
+  $('banAppeal')?.addEventListener('click', () => { audio.click(); openAppeal(); });
+  $('banDone').addEventListener('click', () => { audio.click(); closeSheet(); });
+}
+
+function openAppeal() {
+  openSheet('Appeal the ban', `<form id="appealForm" class="fb-form" novalidate>
+      <p class="nick-lead">Why should the ban be lifted? Only the admin sees this.</p>
+      <textarea id="appealText" maxlength="${APPEAL_MAX}" rows="5" aria-label="Your appeal" placeholder="Your appeal"></textarea>
+      <p id="appealCount" class="fb-count" aria-hidden="true">0 / ${APPEAL_MAX}</p>
+      <button class="btn btn-primary fb-send" type="submit">Send appeal</button>
+      <p id="appealError" class="nick-error" role="alert"></p>
+    </form>`);
+  const form = $('appealForm');
+  const text = $('appealText');
+  const error = $('appealError');
+  const submit = form.querySelector('button[type="submit"]');
+  text.addEventListener('input', () => { $('appealCount').textContent = `${text.value.length} / ${APPEAL_MAX}`; });
+  text.focus();
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const note = text.value.trim();
+    if (note.length < 2) {
+      error.textContent = 'Write something first.';
+      return;
+    }
+    submit.disabled = true;
+    error.textContent = 'Sending…';
+    let reply;
+    try {
+      reply = await ranked.appeal(note);
+    } catch (problem) {
+      console.error(problem);
+      reply = { error: problem.name === 'Unreachable' ? 'unreachable' : 'failed' };
+    }
+    if (reply.appeal) {
+      G.rankedStatus = { ...(G.rankedStatus || {}), banned: true, appeal: reply.appeal };
+      audio.click();
+      el.sheetBody.innerHTML = `<p class="nick-lead">Appeal sent. The answer will show up here when it’s been looked at.</p>
+        <button id="appealDone" class="btn btn-primary fb-send" type="button">Done</button>`;
+      $('appealDone').addEventListener('click', closeSheet);
+      if (G.phase === 'title') refreshTitle();
+      return;
+    }
+    if (reply.error === 'waiting') {
+      G.rankedStatus = { ...(G.rankedStatus || {}), appeal: reply.appeal };
+      openBan();
+      return;
+    }
+    if (reply.error === 'not-banned') {
+      G.rankedStatus = { ...(G.rankedStatus || {}), banned: false };
+      store.remove('ranked.banned');
+      closeSheet();
+      notice('You’re not banned anymore. You can play ranked again.');
+      if (G.phase === 'title') refreshTitle();
+      return;
+    }
+    submit.disabled = false;
+    error.textContent = reply.error === 'unreachable' ? 'Can’t reach the server from this network. Try again later.' : 'Couldn’t send it. Try again.';
+  });
+}
+
+// The ban is said when the game opens, once a day, unless an appeal is waiting. A turned-down appeal
+// is said the next time the game opens. Says whether it opened.
+function sayBan(status) {
+  const appeal = status.appeal;
+  const turnedDown = appeal?.state === 'no' && store.get('ranked.appealSaid') !== appeal.at;
+  if (!turnedDown && (appeal?.state === 'waiting' || store.get('ranked.banSaid') === G.today)) return false;
+  store.set('ranked.banSaid', G.today);
+  if (turnedDown) store.set('ranked.appealSaid', appeal.at);
+  openBan();
+  return true;
+}
+
+// Messages the admin sent this player from the dashboard: all the new ones in one sheet, oldest first,
+// when the game opens with no other sheet up. They count as seen once they're on screen. `then` runs
+// after Got it, for whatever the game had to say next. Says whether it opened.
+const messagesIn = (status) => (Array.isArray(status.messages) ? status.messages : [])
+  .filter((message) => Number.isInteger(message?.id) && typeof message.text === 'string' && message.text);
+
+function sayMessages(status, then) {
+  const messages = status?.messages || [];
+  if (!messages.length) return false;
+  status.messages = [];
+  ranked.read(messages.map((message) => message.id)).catch(() => {}); // not marked: they show again next time
+  openSheet(messages.length === 1 ? 'A message for you' : 'Messages for you', `<div class="note">
+      ${messages.map((message) => `<div class="dm">
+        <p class="dm-text">${esc(message.text)}</p>
+        <p class="dm-when">From Fihllion${Number.isFinite(message.at) ? ` · ${esc(sentAt(message.at))}` : ''}</p>
+      </div>`).join('')}
+      <button id="messagesDone" class="btn btn-primary btn-big announce-go" type="button">Got it</button>
+    </div>`);
+  $('messagesDone').addEventListener('click', () => {
+    audio.click();
+    closeSheet();
+    then?.();
+  });
+  return true;
+}
+
+// An appeal lifted with a note from the admin: the note pops up once, the first time the game opens
+// with no other sheet up. Says whether it opened.
+function sayAppealReply() {
+  const reply = store.get('ranked.appealReply');
+  if (!reply || isBanned()) return false;
+  store.remove('ranked.appealReply');
+  openSheet('Your appeal went through', `<div class="note">
+      <p class="note-text">You’re back on the leaderboard.</p>
+      <p class="note-text appeal-reply">${esc(reply)}</p>
+      <button id="appealReplyDone" class="btn btn-primary btn-big announce-go" type="button">Got it</button>
+    </div>`);
+  $('appealReplyDone').addEventListener('click', () => { audio.click(); closeSheet(); });
+  return true;
+}
+
 // For getting on the board outside the Daily: from the title, the board or results.
 function openNickname() {
+  if (blockedByBan()) return;
   openSheet('Get on the board', `
     <p class="nick-lead">Put in your name, then choose Ranked when you start a Daily. Everyone gets the same seven prompts, and the board fills up as people finish.</p>
     ${nickFormHTML('Save')}
@@ -1735,8 +1930,8 @@ function whenLoaded(ids, then) {
 }
 
 function startDaily() {
-  if (ON_PHONE) {
-    startEndless(); // the big button on a phone, and anything else that asks for the Daily there
+  if (ON_PHONE || isBanned()) {
+    startEndless(); // the big button on a phone or for a banned player, and anything else that asks for the Daily there
     return;
   }
   audio.unlock();
@@ -1865,7 +2060,8 @@ function announce() {
   const latest = CHANGELOG[0];
   if (!latest?.big || store.get('news.seen') === newsId(latest)) return;
   const today = store.get(`daily.${G.today}`);
-  const go = ON_PHONE ? 'Play Endless <span aria-hidden="true">▼</span>'
+  const endlessOnly = ON_PHONE || isBanned();
+  const go = endlessOnly ? 'Play Endless <span aria-hidden="true">▼</span>'
     : today?.done ? 'See the leaderboard' : 'Play today’s Daily <span aria-hidden="true">▼</span>';
   openSheet(latest.title, `<div class="announce">
       <p class="label announce-stamp">New · ${esc(newsDate(latest))}</p>
@@ -1879,7 +2075,7 @@ function announce() {
   markNewsSeen();
   $('announceGo').addEventListener('click', () => {
     closeSheet();
-    if (ON_PHONE) startEndless();
+    if (endlessOnly) startEndless();
     else if (today?.done) openBoard();
     else startDaily();
   });
@@ -1892,6 +2088,7 @@ function openStats() {
 }
 
 function openArchive() {
+  if (blockedByBan()) return;
   const rows = [];
   for (let day = G.today - 1; day >= 1; day -= 1) {
     const rec = store.get(`daily.${day}`);
@@ -1906,17 +2103,19 @@ function openArchive() {
 
 function openMenu() {
   const inDive = Boolean(G.dive);
+  const banned = isBanned();
   const items = [
     inDive ? ['Back to the boat', 'menuHome'] : null,
-    ON_PHONE ? null : ['Today’s Daily', 'menuDaily'],
+    ON_PHONE || banned ? null : ['Today’s Daily', 'menuDaily'],
     ['Endless · practice', 'menuEndless'],
-    ranked.available ? ['Leaderboard', 'menuBoard'] : null,
-    ranked.available && pollOpen() ? [POLL.title, 'menuPoll'] : null,
-    ['Archive', 'menuArchive'],
+    ranked.available && !banned ? ['Leaderboard', 'menuBoard'] : null,
+    ranked.available && !banned && pollOpen() ? [POLL.title, 'menuPoll'] : null,
+    banned ? null : ['Archive', 'menuArchive'],
     ['My stats', 'menuStats'],
     ['How to play', 'menuHow'],
     ['What’s new', 'menuNews'],
-    ranked.available ? ['Send feedback', 'menuFeedback'] : null,
+    ranked.available && !banned ? ['Send feedback', 'menuFeedback'] : null,
+    banned ? ['Appeal the ban', 'menuAppeal'] : null,
   ].filter(Boolean);
   const note = G.phase !== 'prompt' ? ''
     : isRankedToday(G.dive) ? '<p class="results-next">The ranked clock keeps running while this is open.</p>'
@@ -1932,13 +2131,14 @@ function openMenu() {
     if (G.dive?.mode === 'endless') { closeSheet(); return; }
     startEndless();
   });
-  $('menuArchive').addEventListener('click', openArchive);
+  $('menuArchive')?.addEventListener('click', openArchive);
   $('menuBoard')?.addEventListener('click', () => openBoard());
   $('menuStats').addEventListener('click', openStats);
   $('menuHow').addEventListener('click', openHow);
   $('menuNews').addEventListener('click', openNews);
   $('menuFeedback')?.addEventListener('click', openFeedback);
   $('menuPoll')?.addEventListener('click', () => openPoll());
+  $('menuAppeal')?.addEventListener('click', openBan);
 }
 
 // Poll -----------------------------------------------------------------------------------
@@ -1988,7 +2188,7 @@ function showNote() {
 }
 
 function askPoll() {
-  if (!ranked.available || !pollOpen()) return;
+  if (!ranked.available || !pollOpen() || isBanned()) return;
   const memory = store.get(pollMemoryKey(), {});
   if (memory.vote || memory.asked) return;
   store.set(pollMemoryKey(), { ...memory, asked: true });
@@ -1996,6 +2196,7 @@ function askPoll() {
 }
 
 function openPoll({ popup = false } = {}) {
+  if (blockedByBan()) return;
   const me = ranked.player();
   const memory = store.get(pollMemoryKey(), {});
   openSheet(POLL.title, `<div class="poll">
@@ -2101,6 +2302,7 @@ function feedbackPlace() {
 }
 
 function openFeedback() {
+  if (blockedByBan()) return;
   const me = ranked.player();
   const place = feedbackPlace();
   const onPrompt = /: /.test(place);
@@ -2168,7 +2370,8 @@ function wire() {
   el.rankedLine.addEventListener('click', () => {
     audio.unlock();
     audio.click();
-    if (ranked.player() || ON_PHONE) openBoard(); // phones can't play ranked, so no name here
+    if (ranked.player() && G.rankedStatus?.banned) openBan();
+    else if (ranked.player() || ON_PHONE) openBoard(); // phones can't play ranked, so no name here
     else openNickname();
   });
   $('btnNews').addEventListener('click', () => { audio.click(); openNews(); });
@@ -2269,6 +2472,10 @@ async function boot() {
   }
   G.today = content.calendar.dayNumber(currentDate());
   sendVisit(G.today, ON_PHONE);
+  // A ban this device already knows about holds from the first frame, unless it was a timed one that's over.
+  const knownBan = store.get('ranked.banned');
+  const knownUntil = typeof knownBan === 'number' ? knownBan : null;
+  if (ranked.player() && knownBan && !banOver(knownUntil)) G.rankedStatus = { banned: true, appeal: null, until: knownUntil };
   wire();
   let shift = 0;
   setInterval(() => {
@@ -2289,12 +2496,23 @@ async function boot() {
   // The name question (real name or anonymous) is asked every time until it's answered. A name the
   // admin offered a change, or requires one, is asked too; an offer asks once a day.
   // Otherwise the note in js/note.js pops up once, and after that an open poll the player hasn't seen.
+  // An appeal lifted with a note from the admin goes before all of those, and messages from the admin
+  // before everything; whatever was due opens after them.
   checkRanked().then((status) => {
     if (G.phase === 'title') refreshTitle();
     if (G.phase !== 'title' || el.sheet.open) return;
-    const renameDue = status?.nameCheck || (status?.rename && !(status.rename === 'offer' && store.get('ranked.renameAsked') === G.today));
-    if (renameDue) openRename();
-    else if (!showNote()) askPoll();
+    const next = () => {
+      if (G.phase !== 'title' || el.sheet.open) return;
+      if (status?.banned) {
+        sayBan(status);
+        return;
+      }
+      if (sayAppealReply()) return;
+      const renameDue = status?.nameCheck || (status?.rename && !(status.rename === 'offer' && store.get('ranked.renameAsked') === G.today));
+      if (renameDue) openRename();
+      else if (!showNote()) askPoll();
+    };
+    if (!sayMessages(status, next)) next();
   });
   requestAnimationFrame(tick);
   document.fonts?.ready.then(() => { world.captionLayout = null; });

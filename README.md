@@ -108,6 +108,8 @@ npx wrangler d1 execute fihllion --remote --command "SELECT prompt, typed, valid
 npx wrangler d1 execute fihllion --remote --command "DELETE FROM verdicts WHERE prompt = 'game-show' AND typed = 'the cube'"
 ```
 
+Spelling rules are checked in code, not by the referee (`js/rules.js`, Nov 24, 2026). For prompts like a word with a Z, the top row of a keyboard or a palindrome, a guess that breaks the rule is a no without asking the model, and the game says which rule ("It needs a Z."). The model couldn't count letters: it had said no to "mirror" and "espresso" for the same letter three times and yes to "logo" for a double O. For the word prompts, the model is only asked whether the word is real (in any form, and names count, as on the lists), and it's told Wikipedia wasn't searched instead of "none", which had made it turn down real words. A ruling whose word breaks the rule never counts, even a saved yes. `check-prompts` fails if a listed spelling breaks its prompt's rule, so a new prompt with a spelling rule needs that rule added to `js/rules.js`.
+
 Answers the referee accepts often belong on the prompt's list. Add them to the `.txt` file like any other answer.
 
 ## PC referee (pc-referee/)
@@ -154,8 +156,10 @@ node admin.mjs feedback       # what players sent from the feedback box in the l
 node admin.mjs feedback 30    # the last 30 days
 node admin.mjs poll           # results of the poll in js/poll.js
 node admin.mjs referee        # the AI referee's budget and failures over the last 7 days
-node admin.mjs ban Somename   # hide from every board and stop playing ranked
-node admin.mjs unban Somename
+node admin.mjs ban Somename   # Endless only: off every board, no Daily, Archive, feedback or poll; they can appeal from the game
+node admin.mjs ban Somename 24h   # the same, ending by itself after 24 hours (or 3d for three days)
+node admin.mjs unban Somename # also lifts the ban if they appealed
+node admin.mjs appeals        # who's banned, and what each one wrote in an appeal
 node admin.mjs names          # who put in their real name (with what they had before), who went anonymous, who hasn't answered
 node admin.mjs anon Somename  # change a name that isn't a real name to an anonymous one ("anonymous" and a few numbers)
 node admin.mjs requests       # names players asked for from the leaderboard, waiting for an answer
@@ -167,13 +171,24 @@ Real names: from `NAMES_FROM` in `wrangler.jsonc` (Nov 20, 2026), the board uses
 
 Name requests: a player who already has a name can ask for a different one from the leaderboard (Request a new name). It goes through the same name rules as signing up and can't be a name someone else has or is waiting on. It changes only once the admin approves it, on the dashboard or with `node admin.mjs approve-name`; until then they keep playing under the name they have. One request per player at a time: a new one replaces it, and they can cancel it. A turned-down request is said once in the game, and they can ask again. The request is kept in `name_request`, `name_request_at` and `name_request_no` (1 once it's turned down).
 
+Bans and appeals: a banned player can only play Endless. The Daily (ranked or not), the Archive, the leaderboard, the feedback box, the poll and signing up a name are all shut, and they're off every board. The device remembers the ban, so it holds from the moment the game opens; the server also turns away a banned player's ranked runs, referee checks, signed feedback and poll votes. Clearing the browser's data gets around it, since there are no accounts. The game tells them they're banned when it opens (once a day) and on the line under the big button, each time with an Appeal button; the menu has one too. An appeal (up to 600 characters, one waiting at a time) goes to the dashboard's Bans card, with Lift the ban and Keep the ban. A lifted ban puts them back on the boards with their scores and tells them once. Lift the ban can carry a note from the admin (up to 300 characters, typed in the box under the appeal), which pops up once the next time they open the game, kept in `appeal_reply` until a new appeal or ban; a turned-down appeal is said the next time they open the game, and they can send another. A new ban starts with no appeal. The appeal is kept in `appeal`, `appeal_at` and `appeal_state` ('waiting', 'no' or 'yes').
+
+Timed bans: given a length, a ban ends by itself. The player sees when, and the dashboard lists it. It's kept in `banned_until`. Once it has passed, the player is back on the boards at once, and the ban is cleared for good the next time their game talks to the server; the game then tells them it's over.
+
 A poll goes in `js/poll.js` (question, options and closing time), which both the game and the Worker read. It pops up once on the title screen and sits in the menu until it closes. Each nickname gets one vote, players without one get one per browser, and votes can be changed while it's open. Set `POLL` to `null` once it's over.
 
 Add `--local` to use the test database. The live tables need `npm run migrate:live` once before the Worker that uses them is deployed.
 
 ## Dashboard
 
-`https://fihllion-counts.mgstudiogame.workers.dev/admin` is a page for the admin showing how the game is doing, made to read on a phone. It has today's people, finished Dailies, ranked players and new players on the board; whether the PC referee is answering and how much of Cloudflare's daily allowance is used; the last 14 days of each as small bar charts; today's board; the newest real names, name requests waiting, each with Approve and Turn down (the same as `node admin.mjs approve-name` and `deny-name`); each with a button to make it anonymous (the same as `node admin.mjs anon`); the last week's feedback; and the poll. It refreshes every minute while it's open. Added to a phone's home screen, it opens like an app. Some school Wi-Fi blocks the address.
+`https://fihllion-counts.mgstudiogame.workers.dev/admin` is a page for the admin showing how the game is doing, made to read on a phone. It has today's people, finished Dailies, ranked players and new players on the board; whether the PC referee is answering and how much of Cloudflare's daily allowance is used; the last 14 days of each as small bar charts; today's board; name requests waiting, each with Approve and Turn down (the same as `node admin.mjs approve-name` and `deny-name`); bans, with a box to ban a player by name for an hour, a day, three days, a week or until it's lifted (the same as `node admin.mjs ban`), then everyone who's banned: a waiting appeal with a box for a note they'll see if it's lifted, Lift the ban and Keep the ban, anyone else with Unban; the newest real names, each with a button to make it anonymous (the same as `node admin.mjs anon`); the last week's feedback; and the poll. It refreshes every minute while it's open. Added to a phone's home screen, it opens like an app. Some school Wi-Fi blocks the address.
+
+Tapping a player's name anywhere on the page, or looking one up in the Players box, opens their panel. The box suggests names as they're typed, like a search box (names that start with it first, then names with it inside, then names they had before; the most recent players first, each with when they last played and whether they're banned or paused; arrow keys and Enter work). The Bans card's name box suggests names the same way; picking one fills it in, ready to choose how long. Every player's name comes from `GET /admin/names` once when either box is used, and the matching happens on the page. Pressing Open on a name that doesn't match offers close names. The panel:
+
+- **Answers:** every ranked run, newest first, each with a strip of seven squares in the colors of what each answer scored and their place that day ("would be" when they're off the boards). Opening a run shows each prompt, what they typed, what it counted as and its points, whether the referee said yes, and when they left the tab. Change score sets a run's score by hand (a finished run, or one from an earlier day); the first score is kept in `runs.score_was`, with Put it back.
+- **Message:** up to 500 characters that pop up the next time they open the game ("A message for you", before anything else the game had to say, banned or not), with when each one was seen. Kept in the `messages` table; the game marks them seen with `POST /ranked/read`.
+- **Ban, pause, name:** ban for a length or until it's lifted, change the length, or unban; pause (off the boards and ranked locked, without a ban or an appeal, the same as `node admin.mjs pause`) or unpause; make anonymous.
+- Their appeal, with the note box and Lift or Keep the ban when it's waiting, and feedback they sent with their name on it.
 
 It asks for a password: the secret `ADMIN_KEY`, which only the admin sets, from `worker/`. Wrangler asks for it, so it isn't typed into a command or saved in a file. It needs at least 12 characters.
 
