@@ -21,10 +21,16 @@
 //   A banned player's /ranked/status is {"banned": true, "name", "appeal", "until"} ("until": when a timed ban
 //   ends, or null), and everything else is {"error": "banned"}. Once the appeal is answered, "appeal" is
 //   {"state": "yes"|"no", "at"}, with "reply" when the admin lifted it with a note.
-//   POST /ranked/board    {"key"?, "day"?}                      -> today's and this week's boards
+//   POST /ranked/board    {"key"?, "day"?}                      -> today's and this week's boards; each row has the
+//                          player's id (for their card) and the part of their look the boards show
+//   POST /ranked/shop, buy, wear, endless, card, link, linked   the shop and player cards: see shop.js
 import { COUNTDOWN, LIMIT, PROMPTS_PER_DIVE, TIERS, withHiddenAnswer } from '../../js/content.js';
 import { buildIndex, findAnswer } from '../../js/match.js';
 import { parseJSON, cleanTyped, loadCalendar, findPrompt, judge } from './shared.js';
+import { shop, card, useLink } from './shop.js';
+import { cleanLook } from '../../js/shop.js';
+
+const SHOP_ACTIONS = ['shop', 'buy', 'wear', 'endless', 'link'];
 
 const GRACE_MS = 2500; // network time on top of the clock the player sees
 const APPEAL_MAX = 600; // characters, the same as the feedback box
@@ -47,6 +53,8 @@ export async function ranked(action, text, env, reply, json, { relayed = false }
   try {
     if (action === 'join') return json(await join(env, data));
     if (action === 'board') return json(await board(env, data));
+    if (action === 'card') return json(await card(env, data));
+    if (action === 'linked') return json(await useLink(env, data));
     const player = await playerFor(env, data.key);
     if (!player) return json({ error: 'unknown' });
     // A banned player can see that they're banned and appeal it, and nothing else. The game keeps
@@ -64,6 +72,8 @@ export async function ranked(action, text, env, reply, json, { relayed = false }
     if (action === 'rename') return json(await rename(env, player, data));
     if (action === 'request') return json(await requestName(env, player, data));
     if (action === 'status') return json(await status(env, player));
+    // The shop stays open to paused players and ones who have to pick a new name.
+    if (SHOP_ACTIONS.includes(action)) return json(await shop(action, env, player, data));
     // Paused, or made to pick a new nickname: the game says why and they can play just for fun.
     if (player.paused) return json({ error: 'paused' });
     if (player.rename_offer === 2) return json({ error: 'rename' });
@@ -119,7 +129,7 @@ export function needsName(env, player) {
   return Number.isNaN(from) || Date.now() >= from;
 }
 
-async function sha256(text) {
+export async function sha256(text) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -145,8 +155,11 @@ async function join(env, data) {
 
 export async function playerFor(env, key) {
   if (typeof key !== 'string' || key.length < 16 || key.length > 100) return null;
-  const player = await env.DB.prepare(`SELECT id, name, banned, banned_until, paused, rename_offer, name_kind, name_request, name_request_no,
-      appeal_at, appeal_state, appeal_reply FROM players WHERE key_hash = ?1`)
+  // The device that made the name has its key in players; a device linked later (shop.js) in device_keys.
+  const columns = `id, name, banned, banned_until, paused, rename_offer, name_kind, name_request, name_request_no,
+      appeal_at, appeal_state, appeal_reply, shop_day`;
+  const player = await env.DB.prepare(`SELECT ${columns} FROM players WHERE key_hash = ?1
+      UNION ALL SELECT ${columns} FROM players WHERE id = (SELECT player FROM device_keys WHERE key_hash = ?1) LIMIT 1`)
     .bind(await sha256(key)).first();
   // A timed ban that has run out is lifted the first time the player's game asks.
   if (player?.banned && player.banned_until && player.banned_until <= Date.now()) {
@@ -473,8 +486,22 @@ function ranked_(rows, key) {
       rank = i + 1;
       last = row[key];
     }
-    return { rank, name: row.name, score: row[key] };
+    const look = boardLook(row.look);
+    return { rank, id: row.id, name: row.name, score: row[key], ...(look ? { look } : {}) };
   });
+}
+
+// The part of a player's look the boards show: their fish on the podium and their name color. The
+// id is for opening their player card.
+function boardLook(text) {
+  if (!text) return null;
+  try {
+    const { skin, hat, face, name } = cleanLook(JSON.parse(text));
+    const look = Object.fromEntries(Object.entries({ skin, hat, face, name }).filter(([, id]) => id));
+    return Object.keys(look).length ? look : null;
+  } catch {
+    return null;
+  }
 }
 
 // Banned and paused players stay off the boards, and so does a nickname that has to change.
@@ -492,14 +519,14 @@ async function board(env, data) {
   const me = typeof data.key === 'string' ? await playerFor(env, data.key) : null;
   const counts = day < today ? '1' : 'r.finished IS NOT NULL';
 
-  const dayRows = (await env.DB.prepare(`SELECT p.id, p.name, r.score FROM runs r JOIN players p ON p.id = r.player
+  const dayRows = (await env.DB.prepare(`SELECT p.id, p.name, p.look, r.score FROM runs r JOIN players p ON p.id = r.player
       WHERE r.day = ?1 AND ${ON_BOARD} AND ${counts} ORDER BY r.score DESC, r.finished ASC`).bind(day).all()).results;
 
   // Weeks start on Monday.
   const weekday = (calendar.dateOf(day).getDay() + 6) % 7;
   const start = day - weekday;
   const end = Math.min(start + 6, today);
-  const weekRows = (await env.DB.prepare(`SELECT p.id, p.name, SUM(r.score) AS total FROM runs r JOIN players p ON p.id = r.player
+  const weekRows = (await env.DB.prepare(`SELECT p.id, p.name, p.look, SUM(r.score) AS total FROM runs r JOIN players p ON p.id = r.player
       WHERE r.day BETWEEN ?1 AND ?2 AND ${ON_BOARD} AND (r.day < ?3 OR r.finished IS NOT NULL)
       GROUP BY p.id ORDER BY total DESC, MIN(r.finished) ASC`).bind(start, end, today).all()).results;
 

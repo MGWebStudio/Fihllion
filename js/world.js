@@ -1,4 +1,5 @@
 import * as art from './sprites.js';
+import * as cos from './cosmetics.js';
 import { TIERS, METRES_PER_POINT } from './content.js';
 import { audio } from './audio.js';
 
@@ -154,6 +155,35 @@ export class World {
     this.night = false;
     if (this.theme === 'thanksgiving') this.dressForThanksgiving();
     if (this.theme === 'christmas') this.dressForChristmas();
+    this.themeHat = this.hat;
+    this.themeHatAt = this.hatAt;
+    this.look = {};
+    this.boardStyle = null;
+    this.trailSprites = null;
+    this.buddySprite = null;
+    this.buddyAt = null;
+  }
+
+  // The player's look from the shop (shop.js): their fish's skin, face and hat, the anchor and board
+  // their answers hang on, the bubbles behind them, a buddy, and the decoration in their bowl. A hat
+  // of their own beats the season's.
+  setLook(look = {}) {
+    const decorChanged = (this.look.decor || null) !== (look.decor || null);
+    this.look = look;
+    this.fishSprite = cos.fishSprite(look);
+    const hat = look.hat ? cos.hatSprite(look.hat) : null;
+    this.hat = hat ? hat.canvas : this.themeHat;
+    this.hatAt = hat ? hat.at : this.themeHatAt;
+    this.anchorSprite = look.anchor ? cos.anchorCanvas(look.anchor) : art.anchor();
+    this.boardStyle = look.board || null;
+    this.trailSprites = look.bubbles ? cos.trailSprites(look.bubbles) : null;
+    this.buddySprite = look.buddy ? cos.buddySprite(look.buddy) : null;
+    if (decorChanged) {
+      this.boat = art.boat();
+      cos.decorateBowl(this.boat.back, look.decor);
+      if (this.theme === 'christmas') art.dressBoatForChristmas(this.boat);
+      if (this.theme === 'thanksgiving') art.dressBoatForThanksgiving(this.boat);
+    }
   }
 
   // Christmas Eve on a frozen lake: snow falling, northern lights, Santa's sleigh across the moon,
@@ -584,7 +614,22 @@ export class World {
     this.bubbleClock -= dt;
     if (this.bubbleClock <= 0 && f.m > 3 && f.mode !== 'bowl') {
       this.bubbleClock = 0.9 + Math.random() * 1.4;
-      this.bubbles.push({ x: f.x + (f.flip ? -1 : 1) * 15 * P, m: f.m - 2, v: 18 + Math.random() * 10, size: Math.random() < 0.6 ? 0 : 1, life: 2.4, age: 0, wob: Math.random() * 6 });
+      this.bubbles.push({
+        x: f.x + (f.flip ? -1 : 1) * 15 * P, m: f.m - 2, v: 18 + Math.random() * 10, size: Math.random() < 0.6 ? 0 : 1, life: 2.4, age: 0, wob: Math.random() * 6,
+        trail: Math.floor(Math.random() * 1000) + 1, // which of a bubble trail's shapes, if the player has one
+      });
+    }
+
+    // A buddy follows a little behind and below the fish. In the bowl it sits on the gravel (drawBoat).
+    if (!this.buddySprite || f.mode === 'bowl') {
+      this.buddyAt = null;
+    } else {
+      const b = (this.buddyAt ||= { x: f.x, m: f.m });
+      const tx = f.x + (f.flip ? 1 : -1) * 21 * P;
+      const tm = f.m + (6 * P) / this.ppm;
+      const k = Math.min(1, dt * 3.5);
+      b.x += (tx - b.x) * k;
+      b.m += (tm - b.m) * k;
     }
   }
 
@@ -649,7 +694,10 @@ export class World {
     this.drawPastAnchors(ctx);
     if (this.anchor) this.drawSign(ctx, this.anchor.name, this.anchor.m, Math.sin(this.time * 2.6) * 0.05, null);
     this.drawBubbles(ctx);
-    if (this.fish.mode !== 'bowl' || this.fish.m > 0) this.drawFish(ctx);
+    if (this.fish.mode !== 'bowl' || this.fish.m > 0) {
+      this.drawBuddy(ctx);
+      this.drawFish(ctx);
+    }
     this.drawSparks(ctx);
     this.drawSpeech(ctx);
     if (this.flash > 0) {
@@ -1097,8 +1145,25 @@ export class World {
     const w = art.BOAT.w * P;
     const h = art.BOAT.h * P;
     ctx.drawImage(this.boat.back, left, top, w, h);
+    // A buddy waits on the gravel at the bowl's left while the fish is home.
+    const buddy = this.buddySprite;
+    if (buddy && this.fish.mode === 'bowl') ctx.drawImage(buddy, left + 37 * P, top + (44 - buddy.height) * P, buddy.width * P, buddy.height * P);
     if (this.fish.mode === 'bowl' && this.fish.m <= 0) this.drawFish(ctx);
     ctx.drawImage(this.boat.front, left, top, w, h);
+  }
+
+  drawBuddy(ctx) {
+    const b = this.buddyAt;
+    const s = this.buddySprite;
+    if (!b || !s) return;
+    const { P } = this;
+    const y = this.m2y(b.m);
+    if (y < -40 * P || y > this.H + 40 * P) return;
+    ctx.save();
+    ctx.translate(Math.round(b.x), Math.round(y + Math.sin(this.time * 2.3) * P));
+    if (this.fish.flip) ctx.scale(-1, 1);
+    ctx.drawImage(s, Math.round((-s.width / 2)) * P, Math.round((-s.height / 2)) * P, s.width * P, s.height * P);
+    ctx.restore();
   }
 
   drawWaves(ctx, yS) {
@@ -1419,6 +1484,17 @@ export class World {
     const left = -Math.round(w / 2 / P) * P;
     const top = -anchorH - rope - h;
 
+    // An answer board from the shop, with the tier's colour along its bottom edge like the wooden one.
+    if (this.boardStyle) {
+      const box = cos.drawBoard(ctx, this.boardStyle, text, 0, top + h, P, Math.round(size * dpr));
+      if (tier !== null && tier !== undefined) {
+        ctx.fillStyle = TIERS[tier].color;
+        ctx.fillRect(box.left, box.top + box.h - P, box.w, P);
+      }
+      ctx.restore();
+      return;
+    }
+
     ctx.fillStyle = '#2f1809';
     ctx.fillRect(left, top - P, w, h + P * 2);
     ctx.fillRect(left - P, top, w + P * 2, h);
@@ -1445,7 +1521,7 @@ export class World {
     for (const b of this.bubbles) {
       const y = this.m2y(b.m);
       if (y < -20 || y > H + 20) continue;
-      const sprite = this.bubbleRings[b.size];
+      const sprite = b.trail && this.trailSprites ? this.trailSprites[b.trail % this.trailSprites.length] : this.bubbleRings[b.size];
       const x = Math.round((b.x + Math.sin(this.time * 3 + b.wob) * 3 * P) / P) * P;
       ctx.globalAlpha = clamp(1.4 - b.age / b.life, 0, 1);
       ctx.drawImage(sprite, x, Math.round(y / P) * P, sprite.width * P, sprite.height * P);

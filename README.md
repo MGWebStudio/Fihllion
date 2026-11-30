@@ -179,6 +179,17 @@ A poll goes in `js/poll.js` (question, options and closing time), which both the
 
 Add `--local` to use the test database. The live tables need `npm run migrate:live` once before the Worker that uses them is deployed.
 
+## Shop and Flakes
+
+The Christmas update (Dec 1, 2026) adds a shop. Players earn Flakes by playing and spend them on looks for their goldfish; nothing costs real money. Rules (prices, earning, what's for sale each week) are in `js/shop.js`, which the game and the Worker both read. The art is in `js/cosmetics.js` (`preview/wardrobe.html` shows all of it), the shop screens and player cards in `js/shop-ui.js`, and the server side in `worker/src/shop.js` with tables from migration 0017.
+
+- Earning: every ranked Daily pays its score ÷ 4, plus 10 when all seven prompts were played, once (`flakes` rows like `run:27`). Runs from before the shop opened pay the first time the player opens it. Endless pays 2 a dive, 5 dives a day, since the server can't check Endless.
+- Selling: 12 items a week from a fixed lineup that rotates every Monday (Mountain Time, like the weekly board), plus a Christmas shelf all December. Add new items on a Monday, since they shift the lineup.
+- Earned only: Founder (player ids in `FOUNDERS`), Bright Idea (`BRIGHT_IDEA`), Golden Scales (a One in a Fihllion in a ranked Daily), Crown Trim (#1 on a day's board), Snowflake (a ranked Daily every day of December). They're given when the player opens the shop.
+- Looks show on the player's fish, anchor, answer board, bubbles, buddy and bowl in the game, on the podium, and on their player card. Tapping a name on the board opens the card: stats, never answers.
+- Another device: My stuff → Get a code; the other device types it in from the shop and gets its own key for the same player (`device_keys`).
+- The live shop opens at `SHOP_OPENS` in `js/shop.js`; the preview server opens it early with `SHOP_FROM`, and `SHOP_DATE` pretends it's December there.
+
 ## Dashboard
 
 `https://fihllion-counts.mgstudiogame.workers.dev/admin` is a page for the admin showing how the game is doing, made to read on a phone. It has today's people, finished Dailies, ranked players and new players on the board; whether the PC referee is answering and how much of Cloudflare's daily allowance is used; the last 14 days of each as small bar charts; today's board; name requests waiting, each with Approve and Turn down (the same as `node admin.mjs approve-name` and `deny-name`); bans, with a box to ban a player by name for an hour, a day, three days, a week or until it's lifted (the same as `node admin.mjs ban`), then everyone who's banned: a waiting appeal with a box for a note they'll see if it's lifted, Lift the ban and Keep the ban, anyone else with Unban; the newest real names, each with a button to make it anonymous (the same as `node admin.mjs anon`); the last week's feedback; and the poll. It refreshes every minute while it's open. Added to a phone's home screen, it opens like an app. Some school Wi-Fi blocks the address.

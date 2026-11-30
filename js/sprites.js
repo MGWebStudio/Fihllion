@@ -600,6 +600,9 @@ export function champion() {
   return canvas;
 }
 
+// The same crown on a goldfish drawn with its top-left at (left, top + 4), for a fish in a shop skin.
+export const paintCrown = (ctx, left, top) => stamp(ctx, CROWN, CROWN_COLOURS, left + 17, top);
+
 function stamp(ctx, rows, palette, left, top) {
   rows.forEach((row, y) => {
     [...row].forEach((ch, x) => {

@@ -47,12 +47,18 @@
         }
       ],
       "vars": {
-        "DATA_URL": "https://fihllion-preview.mgstudiogame.workers.dev/data/",
+        // The live site's data: a Worker can't fetch another workers.dev Worker on the same account
+        // (Cloudflare error 1042), so it can't read the preview site's own copy.
+        "DATA_URL": "https://mgwebstudio.github.io/Fihllion/data/",
         "ALLOWED_ORIGINS": "https://fihllion-preview.mgstudiogame.workers.dev",
         "AI_DAILY_UNITS": "0",
         "AI_RANKED_RESERVE": "0",
         "NAMES_FROM": "2026-11-20T07:00:00Z",
-        "PC_REFEREE": "off"
+        "PC_REFEREE": "off",
+        // The shop opens Dec 1 on the live server (js/shop.js SHOP_OPENS); here it's open already, and
+        // SHOP_DATE pretends it's December so the Christmas shelf shows. Remove SHOP_DATE after Dec 1.
+        "SHOP_FROM": "2026-11-01T00:00:00Z",
+        "SHOP_DATE": "2026-12-05"
       }
     }
   }
