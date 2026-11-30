@@ -52,6 +52,13 @@ canvas { image-rendering: pixelated; display: block; }
 .season { color: #ff7fb2; }
 @media (max-width: 680px) { .tryon { grid-template-columns: 1fr; } h1 { font-size: 38px; } }
 </style>
+<style>
+/* Boats, bowls and seas (js/cosmetics-more.js). Their canvases paint their own sky and water. */
+.panes { display: grid; gap: 4px; }
+.pane canvas { width: 100%; max-width: none; height: auto; }
+.boatstage { padding: 0; }
+.boatstage canvas { width: 100%; height: auto; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -98,6 +105,41 @@ canvas { image-rendering: pixelated; display: block; }
     <h2>Bowl decorations</h2>
     <p>Swaps for the plastic castle in your bowl. The first card is today's castle.</p>
     <div class="grid" id="decorGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Try a boat</h2>
+    <p>Any boat with either bowl, on any sea. Christmas puts it on the frozen lake with its presents and tree.</p>
+    <div class="tryon">
+      <div>
+        <div class="stage boatstage"><canvas id="boatStage" role="img" aria-label="The chosen boat and bowl on the chosen sea"></canvas></div>
+        <div class="stage-name" id="boatStageName"></div>
+      </div>
+      <div class="pickers">
+        <div><span class="label">Boat</span><div class="chips" id="boatChips" role="group" aria-label="Boat"></div></div>
+        <div><span class="label">Bowl</span><div class="chips" id="tankChips" role="group" aria-label="Bowl"></div></div>
+        <div><span class="label">Sea</span><div class="chips" id="seaChips" role="group" aria-label="Sea"></div></div>
+        <div><span class="label">When</span><div class="chips" id="whenChips" role="group" aria-label="Season"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Boats</h2>
+    <p>Swaps for the whole boat under your bowl. Below each one is the same boat on the Christmas lake, with its presents and tree.</p>
+    <div class="grid" id="boatGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Bowls</h2>
+    <p>The glass your fish lives in. The castle and any decoration stay in the same spot.</p>
+    <div class="grid" id="tankGrid"></div>
+  </section>
+
+  <section style="display:grid; gap:12px">
+    <h2>Sea themes</h2>
+    <p>The water and everything in it: kelp, plants, drifting specks and the creatures' colors, from the surface to the bottom of a dive.</p>
+    <div class="grid" id="seaGrid"></div>
   </section>
 
   <section style="display:grid; gap:12px">
@@ -317,6 +359,84 @@ function drawStage() {
   document.getElementById('stageName').textContent = extras.length ? `${skin} with ${extras.join(' and ')}` : skin;
 }
 drawStage();
+</script>
+<script type="module">
+// Boats, the square tank and sea themes, from js/cosmetics-more.js.
+import { RARITY } from '../js/cosmetics.js';
+import { BOATS, TANKS, SEAS, DEFAULT_SEA, boatScene, seaSwatch } from '../js/cosmetics-more.js';
+
+function shopCard(title, rarity, season, panes, note) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = `<div class="panes"></div><div class="card-name"></div>
+    <div class="rarity"><span class="label"></span><span class="price"></span></div>`;
+  for (const [canvas, label] of panes) {
+    const pane = document.createElement('div');
+    pane.className = 'pane';
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', label ? `${title}, ${label}` : title);
+    pane.appendChild(canvas);
+    el.querySelector('.panes').appendChild(pane);
+  }
+  el.querySelector('.card-name').textContent = title;
+  const tier = RARITY[rarity];
+  const tag = el.querySelector('.label');
+  tag.textContent = tier.name;
+  tag.style.color = tier.colour;
+  const price = el.querySelector('.price');
+  price.textContent = note || ((tier.price ? `${tier.price.toLocaleString('en-US')} Flakes` : 'Free') + (season ? ' · Christmas' : ''));
+  if (note) price.style.whiteSpace = 'normal';
+  return el;
+}
+
+const plainBoat = { id: null, name: 'Wooden Boat', rarity: 'default' };
+for (const item of [plainBoat, ...BOATS]) {
+  const panes = [[boatScene({ boatId: item.id }), 'plain'], [boatScene({ boatId: item.id, christmas: true }), 'on the Christmas lake']];
+  document.getElementById('boatGrid').appendChild(shopCard(item.name, item.rarity, item.season, panes, item.id ? null : 'What every bowl rides on now'));
+}
+const roundBowl = { id: null, name: 'Round Bowl', rarity: 'default' };
+for (const item of [roundBowl, ...TANKS]) {
+  const panes = [[boatScene({ tankId: item.id }), 'plain'], [boatScene({ tankId: item.id, christmas: true }), 'on the Christmas lake']];
+  document.getElementById('tankGrid').appendChild(shopCard(item.name, item.rarity, item.season, panes, item.id ? null : 'What every fish has now'));
+}
+for (const sea of [DEFAULT_SEA, ...SEAS]) {
+  document.getElementById('seaGrid').appendChild(shopCard(sea.name, sea.rarity, sea.season, [[seaSwatch(sea.id)]], sea.id ? null : 'What every dive has now'));
+}
+
+// The try-on: any boat, either bowl, any sea, plain or at Christmas.
+const pick = { boat: null, tank: null, sea: null, christmas: false };
+const options = {
+  boat: [plainBoat, ...BOATS],
+  tank: [roundBowl, ...TANKS],
+  sea: [DEFAULT_SEA, ...SEAS],
+  christmas: [{ id: false, name: 'Every day' }, { id: true, name: 'Christmas' }],
+};
+function drawBoatStage() {
+  const scene = boatScene({ boatId: pick.boat, tankId: pick.tank, seaId: pick.sea, christmas: pick.christmas, w: 150, h: 104, surface: 72, deepest: 420 });
+  const stage = document.getElementById('boatStage');
+  stage.width = scene.width;
+  stage.height = scene.height;
+  stage.getContext('2d').drawImage(scene, 0, 0);
+  const name = (key) => options[key].find((item) => item.id === pick[key]).name;
+  document.getElementById('boatStageName').textContent = [name('boat'), name('tank'), name('sea'), pick.christmas && 'Christmas'].filter(Boolean).join(' · ');
+}
+for (const [key, container] of [['boat', 'boatChips'], ['tank', 'tankChips'], ['sea', 'seaChips'], ['christmas', 'whenChips']]) {
+  const group = document.getElementById(container);
+  for (const item of options[key]) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chip';
+    button.textContent = item.name;
+    button.setAttribute('aria-pressed', String(pick[key] === item.id));
+    button.addEventListener('click', () => {
+      pick[key] = item.id;
+      group.querySelectorAll('.chip').forEach((chip) => chip.setAttribute('aria-pressed', String(chip === button)));
+      drawBoatStage();
+    });
+    group.appendChild(button);
+  }
+}
+drawBoatStage();
 </script>
 </body>
 </html>
