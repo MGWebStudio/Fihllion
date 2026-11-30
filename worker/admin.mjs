@@ -11,6 +11,7 @@
 //   node admin.mjs ban <name> [24h|3d]   the player can only play Endless: off every board, no Daily, Archive,
 //                                  feedback or poll; they see they're banned and can appeal from the game.
 //                                  With a length (hours or days), the ban ends by itself and they see when.
+//                                  Their Daily for today comes off the boards for good, even once it's lifted.
 //   node admin.mjs unban <name>    (also answers a waiting appeal: the ban is lifted)
 //   node admin.mjs appeals         who's banned, and what each banned player wrote in an appeal
 //   node admin.mjs pause <name>    keep a nickname off the boards and out of ranked for now; it keeps its scores
@@ -31,7 +32,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { TIERS, makeCalendar, parsePrompts } from '../js/content.js';
+import { TIERS, makeCalendar, parsePrompts, mountainToday } from '../js/content.js';
 import { POLL, pollOpen } from '../js/poll.js';
 import { anonName, STILL_BANNED } from './src/ranked.js';
 
@@ -68,12 +69,27 @@ if (command === 'board') {
   const length = command === 'ban' && extra ? /^(\d+)([hd])$/.exec(extra) : null;
   if (command === 'ban' && extra && !length) throw new Error('Give the length as hours or days, like 24h or 3d.');
   const until = length ? Date.now() + Number(length[1]) * (length[2] === 'd' ? 86400000 : 3600000) : null;
+  // A ban takes their Daily for today off the boards for good, the same as the dashboard's (removeToday in
+  // src/ranked.js): the run moves to removed_runs and the Flakes it paid go with it.
+  let removed = '';
+  if (command === 'ban') {
+    const today = makeCalendar(JSON.parse(readFileSync(join(here, '..', 'data', 'schedule.json'), 'utf8'))).dayNumber(mountainToday());
+    const player = `(SELECT id FROM players WHERE name_key = '${key}')`;
+    const [run] = sql(`SELECT score FROM runs WHERE player = ${player} AND day = ${today}`);
+    if (run) {
+      sql(`INSERT OR REPLACE INTO removed_runs (player, day, rounds, score, score_was, flags, finished, removed)
+          SELECT player, day, rounds, score, score_was, flags, finished, ${Date.now()} FROM runs WHERE player = ${player} AND day = ${today};
+        DELETE FROM runs WHERE player = ${player} AND day = ${today};
+        DELETE FROM flakes WHERE player = ${player} AND why = 'run:${today}'`);
+      removed = ` Their Daily for today (${run.score}) is off the board for good.`;
+    }
+  }
   // A new ban starts with no appeal; lifting one answers an appeal that's waiting.
   sql(command === 'ban'
     ? `UPDATE players SET banned = 1, banned_until = ${until ?? 'NULL'}, appeal = NULL, appeal_at = NULL, appeal_state = NULL, appeal_reply = NULL WHERE name_key = '${key}'`
     : `UPDATE players SET banned = 0, banned_until = NULL, appeal_state = CASE WHEN appeal_state = 'waiting' THEN 'yes' ELSE appeal_state END WHERE name_key = '${key}'`);
   const ends = until ? `, until ${new Date(until).toLocaleString('en-US', { timeZone: 'America/Denver', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} MT` : '';
-  console.log(`${found[0].name} ${command === 'ban' ? `is banned${ends}: Endless only, off every board, and they can appeal from the game` : 'is back on the boards'}.`);
+  console.log(`${found[0].name} ${command === 'ban' ? `is banned${ends}: Endless only, off every board, and they can appeal from the game` : 'is back on the boards'}.${removed}`);
 } else if (['pause', 'unpause', 'offer-rename', 'force-rename', 'cancel-rename'].includes(command)) {
   if (!names.length) throw new Error('Give at least one nickname.');
   const set = {

@@ -7,6 +7,7 @@
 //   POST /ranked/join      {"name": "Sam"} or {"anonymous": true} -> {"name": "Sam" or "Anon4821", "key": "..."}
 //   POST /ranked/status    {"key": "..."}                        -> {"name", "today", "run": {...}|null, "paused", "rename", "nameCheck", "request"}
 //   POST /ranked/question  {"key": "..."}                        -> {"day", "round", "id", "text", "msLeft"} or {"finished": true}
+//                          (also when a ban took today's run off the boards: see removeToday)
 //   POST /ranked/guess     {"key", "round", "typed", "final"}    -> {"result": "hit"|"miss"|"late"|"busy", ...}
 //   POST /ranked/void      {"key", "round"}                      -> the question scores 0, flagged (they left the tab)
 //   POST /ranked/rename    {"key", "name"}, {"key", "anonymous": true} or {"key", "keep": true} -> {"name"},
@@ -305,6 +306,37 @@ const publicRun = (run) => run && {
   finished: Boolean(run.finished),
 };
 
+// A ban takes the player's Daily for that day off every board, for good: lifting the ban (from the
+// dashboard, an appeal, or by running out) doesn't put it back. The run moves to removed_runs as it was,
+// and the Flakes it paid are taken back. Returns the day and score taken off, or null with no run today.
+export async function removeToday(env, id) {
+  const loaded = await loadCalendar(env);
+  if (!loaded) throw new Error('Schedule unavailable');
+  const day = loaded.today;
+  const run = await env.DB.prepare('SELECT score FROM runs WHERE player = ?1 AND day = ?2').bind(id, day).first();
+  if (!run) return null;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO removed_runs (player, day, rounds, score, score_was, flags, finished, removed)
+      SELECT player, day, rounds, score, score_was, flags, finished, ?3 FROM runs WHERE player = ?1 AND day = ?2`).bind(id, day, Date.now()),
+    env.DB.prepare('DELETE FROM runs WHERE player = ?1 AND day = ?2').bind(id, day),
+    env.DB.prepare('DELETE FROM flakes WHERE player = ?1 AND why = ?2').bind(id, `run:${day}`),
+  ]);
+  return { day, score: run.score };
+}
+
+// That day's run if a ban took it off the boards. The player still sees it, finished, so their game
+// doesn't offer that Daily again: there's no second try once the ban is lifted.
+async function removedRun(env, player, day) {
+  try {
+    const row = await env.DB.prepare('SELECT rounds, score FROM removed_runs WHERE player = ?1 AND day = ?2').bind(player.id, day).first();
+    return row && { ...publicRun({ ...row, rounds: JSON.parse(row.rounds) }), finished: true };
+  } catch (error) {
+    // Never worth breaking a dive over (a database without migration 0018, say).
+    console.log('REMOVED', error.message);
+    return null;
+  }
+}
+
 // Writes a settled question. Only one write can win, so a double tap can't score twice.
 async function settle(env, run, entry) {
   const rounds = [...run.rounds, entry];
@@ -335,7 +367,7 @@ async function status(env, player) {
   return {
     name: player.name,
     today: loaded.today,
-    run: publicRun(run),
+    run: run ? publicRun(run) : await removedRun(env, player, loaded.today),
     paused: Boolean(player.paused),
     rename: player.rename_offer === 2 ? 'forced' : player.rename_offer === 1 ? 'offer' : null,
     nameCheck: needsName(env, player),
@@ -374,6 +406,8 @@ async function question(env, player, data) {
   if (!loaded) throw new Error('Schedule unavailable');
   const day = loaded.today;
   if (data.day !== undefined && data.day !== day) return { error: 'day', today: day };
+  const removed = await removedRun(env, player, day);
+  if (removed) return { day, finished: true, run: removed };
   // Until they answer the name question they can finish a run they started, but not start one.
   if (needsName(env, player) && !(await getRun(env, player, day))) return { error: 'name' };
   await env.DB.prepare('INSERT INTO runs (player, day) VALUES (?1, ?2) ON CONFLICT (player, day) DO NOTHING').bind(player.id, day).run();

@@ -763,7 +763,7 @@
     const lift = appeal === 'lift';
     const box = button.closest('li, .panel-appeal')?.querySelector('textarea.reply');
     const reply = lift ? (box?.value.trim() || '') : '';
-    if (!confirm(lift ? `Lift ${name}’s ban? They go back on the boards with their scores${reply ? ', and see your message when they open the game' : ''}.`
+    if (!confirm(lift ? `Lift ${name}’s ban? They go back on the boards with their scores, except the Daily from the day they were banned${reply ? ', and see your message when they open the game' : ''}.`
       : `Keep ${name}’s ban? They’ll see their appeal was turned down, and can send another.`)) return;
     button.closest('.pair').querySelectorAll('button').forEach((each) => { each.disabled = true; });
     const { status, body } = await call('/admin/appeal', { method: 'POST', body: JSON.stringify({ id: Number(id), at: Number(at), lift, ...(reply ? { reply } : {}) }) });
@@ -779,8 +779,8 @@
     if (!name) return;
     const choice = $('banLength');
     const hours = choice.value ? Number(choice.value) : null;
-    if (!confirm(hours ? `Ban ${name} for ${choice.selectedOptions[0].textContent}? Until then they can only play Endless, and they can appeal.`
-      : `Ban ${name} until you lift it? They can only play Endless, and they can appeal.`)) return;
+    if (!confirm(hours ? `Ban ${name} for ${choice.selectedOptions[0].textContent}? Until then they can only play Endless, and they can appeal. Their Daily for today comes off the board for good.`
+      : `Ban ${name} until you lift it? They can only play Endless, and they can appeal. Their Daily for today comes off the board for good.`)) return;
     const go = form.querySelector('button');
     go.disabled = true;
     let result;
@@ -795,13 +795,16 @@
     $('banName').value = '';
     $('banLength').value = '';
     const ends = body.until ? `until ${dateTime(body.until)}` : 'until you lift it';
-    flash(body.already ? `${body.name} was already banned. It lasts ${ends} now.` : `${body.name} is banned ${ends}. They’ll see it next time they open the game.`);
+    flash((body.already ? `${body.name} was already banned. It lasts ${ends} now.` : `${body.name} is banned ${ends}. They’ll see it next time they open the game.`) + offBoard(body));
     changed();
   }
 
+  // What a ban took off the boards: the player's Daily for today, if they'd played it.
+  const offBoard = (body) => body.removed ? ` Their Daily for today (${body.removed.score}) is off the board for good.` : '';
+
   async function unban(button) {
     const { unban: id, name } = button.dataset;
-    if (!confirm(`Unban ${name}? They go back on the boards with their scores.`)) return;
+    if (!confirm(`Unban ${name}? They go back on the boards with their scores, except the Daily from the day they were banned.`)) return;
     button.disabled = true;
     const { status, body } = await call('/admin/unban', { method: 'POST', body: JSON.stringify({ id: Number(id) }) });
     flash(status !== 200 ? body.error || PROBLEMS[status] || 'That didn’t work. Try again.'
@@ -1173,8 +1176,8 @@
     const hours = choice.value ? Number(choice.value) : null;
     const length = choice.selectedOptions[0].textContent;
     if (!confirm(me.banned ? `Change ${me.name}’s ban to ${hours ? `${length} from now` : 'until you lift it'}?`
-      : hours ? `Ban ${me.name} for ${length}? Until then they can only play Endless, and they can appeal.`
-        : `Ban ${me.name} until you lift it? They can only play Endless, and they can appeal.`)) return;
+      : hours ? `Ban ${me.name} for ${length}? Until then they can only play Endless, and they can appeal. Their Daily for today comes off the board for good.`
+        : `Ban ${me.name} until you lift it? They can only play Endless, and they can appeal. Their Daily for today comes off the board for good.`)) return;
     button.disabled = true;
     const result = await post('/admin/ban', { id: me.id, hours });
     if (result.status !== 200) {
@@ -1183,7 +1186,7 @@
     }
     const { body } = result;
     const ends = body.until ? `until ${dateTime(body.until)}` : 'until you lift it';
-    flash(body.already ? `${body.name}’s ban lasts ${ends} now.` : `${body.name} is banned ${ends}. They’ll see it next time they open the game.`);
+    flash((body.already ? `${body.name}’s ban lasts ${ends} now.` : `${body.name} is banned ${ends}. They’ll see it next time they open the game.`) + offBoard(body));
     changed();
   }
 
