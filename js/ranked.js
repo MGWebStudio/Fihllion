@@ -60,6 +60,21 @@ export const question = (day) => call('question', withKey({ day }));
 export const guess = (day, round, typed, final = false) => call('guess', withKey({ day, round, typed, final }));
 export const board = (day) => call('board', withKey(day ? { day } : {}));
 
+// The shop (worker/src/shop.js). Flakes and looks belong to the player, so these need a name.
+export const shop = () => call('shop', withKey());
+export const buy = (item) => call('buy', withKey({ item }));
+export const wear = (look) => call('wear', withKey({ look }));
+export const endlessPaid = () => call('endless', withKey());
+// A player's card from the leaderboard. Anyone can open one, name or not.
+export const card = (id) => call('card', { id });
+// Putting this player on another device: this one gets a code, the other types it in.
+export const linkCode = () => call('link', withKey());
+export async function useLink(code) {
+  const result = await call('linked', { code });
+  if (result.key) store.set('ranked.player', { name: result.name, key: result.key });
+  return result;
+}
+
 // Sent as the page hides, so it has to survive the tab closing.
 export function voidRound(day, round) {
   const body = JSON.stringify(withKey({ day, round }));

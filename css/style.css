@@ -819,3 +819,137 @@ dialog#sheet.is-announce .sheet-head h2 { font-size: 46px; }
   .news-chip.is-big { font-size: 26px; padding: 8px 16px; }
   .news-when { font-size: 12px; }
 }
+
+/* Shop: Flakes, tiles for each item, and the player card. Rarity colours come from cosmetics.js. */
+.title-links .btn-shop {
+  color: var(--gilt);
+  box-shadow: 0 -2px 0 0 var(--gilt), 0 2px 0 0 var(--gilt), -2px 0 0 0 var(--gilt), 2px 0 0 0 var(--gilt);
+}
+.flake { display: inline-block; width: 1.05em; height: auto; margin: 0 .18em 0 .05em; vertical-align: -.08em; image-rendering: pixelated; }
+.results-flakes { margin-top: 6px; font-family: var(--font-display); font-size: 26px; line-height: 1.15; color: var(--cream); }
+.results-flakes .link-btn { font-size: 22px; }
+
+.shop-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: stretch; margin-bottom: 12px; }
+.shop-stage {
+  display: grid; place-items: center; min-height: 118px; padding: 12px;
+  background: linear-gradient(180deg, #2a6f8f 0%, #1a4a66 60%, #0f3550 100%);
+  box-shadow: inset 0 0 0 2px var(--slate);
+}
+.shop-stage-fish { width: 132px; height: auto; image-rendering: pixelated; animation: champ-bob 1.4s steps(1) infinite; }
+.shop-wallet { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; gap: 4px; padding: 6px 4px; text-align: right; }
+.shop-flakes { font-family: var(--font-display); font-size: 40px; font-weight: 400; line-height: 1; color: var(--gilt); white-space: nowrap; }
+.shop-wallet .link-btn { font-size: 19px; }
+.shop-tabs { margin-bottom: 4px; }
+.shop-shelf { margin-top: 16px; }
+.shop-shelf .block-title .link-btn { font-size: 19px; }
+.shop-shelf.is-season .block-title h3 { color: #ff8fb8; }
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.shop-item {
+  appearance: none; border: 0; cursor: pointer; padding: 0 0 8px; text-align: left;
+  display: grid; grid-template-rows: auto auto auto; align-content: start; gap: 4px;
+  background: rgba(13, 40, 62, .9); color: var(--cream);
+  box-shadow: inset 0 4px 0 0 var(--rarity, var(--slate));
+}
+.shop-item:hover { filter: brightness(1.15); }
+.shop-item:focus-visible { outline: 3px solid var(--glass); outline-offset: 2px; }
+.shop-item.is-wearing { outline: 2px solid var(--glass); outline-offset: -2px; }
+.shop-art {
+  display: grid; place-items: center; min-height: 96px; margin: 4px 0 2px; padding: 8px 6px; overflow: hidden;
+  background: linear-gradient(180deg, #2a6f8f 0%, #1a4a66 60%, #0f3550 100%);
+}
+.shop-item-name { padding: 0 10px; font-family: var(--font-display); font-size: 22px; line-height: 1.05; }
+.shop-item-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; padding: 0 10px; }
+.shop-rarity { font-family: var(--font-label); font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: var(--rarity, var(--muted)); }
+.shop-price { font-size: 19px; color: var(--cream); white-space: nowrap; }
+.shop-tag { font-size: 18px; color: var(--muted); white-space: nowrap; }
+.shop-tag.is-owned, .shop-tag.is-on { color: var(--glass); }
+.shop-season { color: #ff8fb8; }
+
+.shop-canvas { display: block; height: auto; max-width: 100%; image-rendering: pixelated; }
+.shop-canvas-skin, .shop-canvas-hat, .shop-canvas-face { width: 96px; }
+.shop-canvas-buddy, .shop-canvas-bubbles { width: 102px; }
+.shop-canvas-anchor { width: 66px; }
+.shop-canvas-decor { width: 156px; }
+.shop-canvas-board { width: 100%; }
+.shop-canvas-badge { width: 60px; }
+.shop-canvas.is-big.shop-canvas-skin, .shop-canvas.is-big.shop-canvas-hat, .shop-canvas.is-big.shop-canvas-face { width: 180px; }
+.shop-canvas.is-big.shop-canvas-buddy, .shop-canvas.is-big.shop-canvas-bubbles { width: 190px; }
+.shop-canvas.is-big.shop-canvas-anchor { width: 120px; }
+.shop-canvas.is-big.shop-canvas-decor { width: 280px; }
+.shop-canvas.is-big.shop-canvas-board { width: min(100%, 320px); }
+.shop-name-art { font-family: var(--font-display); font-size: 30px; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+.shop-title-art {
+  padding: 4px 8px 3px; font-family: var(--font-label); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--cream); background: rgba(3, 11, 24, .45);
+}
+.shop-card-art { display: grid; place-items: center; width: 100%; min-height: 84px; padding: 8px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .12); }
+.shop-card-art .shop-canvas { width: 78px; }
+
+.shop-detail { display: grid; gap: 8px; justify-items: center; text-align: center; }
+.shop-detail-art {
+  display: grid; place-items: center; width: 100%; min-height: 150px; padding: 18px 10px;
+  background: linear-gradient(180deg, #2a6f8f 0%, #1a4a66 60%, #0f3550 100%);
+  box-shadow: inset 0 4px 0 0 var(--rarity, var(--slate));
+}
+.shop-detail-art .shop-name-art { font-size: 44px; }
+.shop-detail-art .shop-card-art { max-width: 260px; min-height: 140px; }
+.shop-detail-art .shop-card-art .shop-canvas { width: 120px; }
+.shop-detail-meta .shop-rarity { font-size: 12px; }
+.shop-detail-hint { font-size: 21px; color: var(--muted); }
+.shop-done { font-family: var(--font-display); font-size: 30px; line-height: 1.1; color: var(--glass); }
+.shop-actions { display: grid; gap: 10px; justify-items: center; width: 100%; margin-top: 4px; }
+.shop-actions .btn { min-width: min(100%, 240px); }
+.shop-actions .btn[disabled] { opacity: .5; cursor: default; filter: none; transform: none; }
+.shop-confirm { font-size: 23px; line-height: 1.25; }
+.shop-note { font-size: 20px; line-height: 1.3; color: var(--muted); }
+.shop-note b { font-weight: 400; color: var(--cream); }
+.shop-lead { margin-bottom: 12px; font-size: 23px; line-height: 1.3; }
+.shop-intro { display: grid; gap: 12px; justify-items: start; }
+.shop-back { margin-top: 14px; }
+.shop-device { display: grid; gap: 10px; justify-items: start; }
+.shop-code { font-family: var(--font-display); font-size: 46px; letter-spacing: .08em; line-height: 1; color: var(--gilt); }
+.shop-code-input { text-transform: uppercase; letter-spacing: .12em; }
+.shop-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.shop-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 4px; background: rgba(13, 40, 62, .9); font-size: 20px; }
+.shop-badge .shop-canvas { width: 40px; }
+
+/* A player's card, opened from their name on the leaderboard. */
+.player-card {
+  display: grid; justify-items: center; gap: 6px; padding: 18px 16px 16px; text-align: center;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .14);
+}
+.player-card-canvas { width: 150px; height: auto; image-rendering: pixelated; animation: champ-bob 1.4s steps(1) infinite; }
+.player-card-name { font-family: var(--font-display); font-size: 40px; line-height: 1; overflow-wrap: anywhere; }
+.player-card-title {
+  padding: 3px 8px 2px; font-family: var(--font-label); font-size: 11px; letter-spacing: .06em; text-transform: uppercase;
+  background: rgba(3, 11, 24, .45);
+}
+.player-card-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.player-card-badges .shop-canvas { width: 48px; }
+.player-card-stats {
+  display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; width: 100%; max-width: 320px; margin-top: 8px;
+  padding: 10px 12px; text-align: left; font-size: 20px; background: rgba(3, 11, 24, .55);
+}
+.player-card-stats b { font-family: var(--font-display); font-size: 24px; font-weight: 400; line-height: 1; color: var(--gilt); text-align: right; }
+
+/* Names on the leaderboard open the player's card. */
+.board-who {
+  appearance: none; border: 0; padding: 0; margin: 0; cursor: pointer; background: none;
+  font: inherit; color: inherit; text-align: inherit; text-decoration: underline; text-decoration-color: rgba(255, 241, 208, .25);
+  text-underline-offset: 3px;
+}
+.board-who:hover { filter: brightness(1.2); text-decoration-color: currentColor; }
+.board-who:focus-visible { outline: 3px solid var(--glass); outline-offset: 2px; }
+.board li .board-who { justify-self: start; text-align: left; }
+.podium-champ { height: auto; }
+.podium-champ.is-runner { width: 72px; animation: none; }
+
+@media (max-width: 460px) {
+  .shop-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-top { grid-template-columns: 1fr; }
+  .shop-wallet { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: baseline; text-align: left; }
+  .shop-canvas-decor { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-stage-fish, .player-card-canvas { animation: none; }
+}

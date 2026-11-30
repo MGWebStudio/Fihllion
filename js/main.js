@@ -11,12 +11,15 @@ import { askReferee } from './referee.js';
 import * as ranked from './ranked.js';
 import { findServer, post } from './server.js';
 import { activeTheme } from './theme.js';
-import { CHANGELOG } from './changelog.js';
+import { CHANGELOG as ALL_NEWS } from './changelog.js';
 import { POLL, pollOpen } from './poll.js';
 import { ruleFor } from './rules.js';
 import { NOTE } from './note.js';
 import { voiceSupported, listen, stopListening, isListening } from './voice.js';
-import { drawLogo, paintIcon, iconURL, champion, goldfish } from './sprites.js';
+import { drawLogo, paintIcon, iconURL, goldfish } from './sprites.js';
+import {
+  initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless,
+} from './shop-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const el = Object.fromEntries([
@@ -25,10 +28,13 @@ const el = Object.fromEntries([
   'answerForm', 'answer', 'clock', 'clockRing', 'clockNum', 'reveal', 'revealCard', 'revealIcon', 'revealTier',
   'revealAnswer', 'revealPts', 'revealLine', 'btnNext', 'results', 'sheet', 'sheetTitle', 'sheetBody', 'sheetClose',
   'btnMenu', 'btnSound', 'btnMic', 'promptPhoto', 'promptCredit', 'btnPhotoInfo',
-  'hudMode', 'modeBanner', 'dailyTag', 'rankedLine',
+  'hudMode', 'modeBanner', 'dailyTag', 'rankedLine', 'btnShop',
 ].map((id) => [id, $(id)]));
 
 const SITE_URL = 'https://mgwebstudio.github.io/Fihllion/';
+// What's new, leaving out entries whose day hasn't come (changelog.js `from`), except here and on the preview site.
+const CHANGELOG = ALL_NEWS.filter((entry) => !entry.from || Date.now() >= entry.from
+  || ['localhost', '127.0.0.1', 'fihllion-preview.mgstudiogame.workers.dev'].includes(location.hostname));
 const RING = 125.664;
 const SCREENS = ['title', 'play', 'reveal', 'results'];
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -255,6 +261,9 @@ function refreshTitle() {
   el.btnEndless.hidden = endlessOnly;
   el.btnArchive.hidden = banned;
   el.btnFeedback.hidden = !ranked.available || banned;
+  el.btnShop.hidden = !shopOpen() || banned || PRETEND_DAY;
+  const purse = ranked.player() ? myFlakes() : null;
+  el.btnShop.innerHTML = purse === null ? 'Shop' : `Shop <span class="btn-sub">${purse.toLocaleString('en-US')} Flakes</span>`;
   if (endlessOnly) {
     const current = store.get('endless.current');
     el.dailyTag.textContent = 'Endless · practice';
@@ -1205,6 +1214,7 @@ function showResults(dive) {
       <p class="results-rank">${esc(rank.name)}</p>
       <p class="results-joke">${esc(rank.joke)}</p>
       ${dive.ranked && showBoard ? '<p id="resPlace" class="results-place">Checking the board…</p>' : ''}
+      <p id="resFlakes" class="results-flakes" hidden></p>
       <div class="results-actions">
         <button id="resCopy" class="btn btn-primary" type="button">Copy result</button>
         ${primary}
@@ -1288,6 +1298,9 @@ function showResults(dive) {
     });
   }
   $('resEndless')?.addEventListener('click', () => { G.fromArchive = false; startEndless(); });
+  // Flakes for the shop: what today's ranked Daily paid, or a little for an Endless dive.
+  if (isEndless) payEndless($('resFlakes'), dive, saveDive);
+  else if (dive.ranked && dive.day === G.today) sayRunPay($('resFlakes'));
   el.results.scrollTop = 0;
   el.results.focus({ preventScroll: true });
 }
@@ -1311,7 +1324,7 @@ function boardHTML(data, tab, { curve = false } = {}) {
   }
   const me = list.me;
   const isMe = (row) => me && row.rank === me.rank && row.name === me.name;
-  const row = (r) => `<li${isMe(r) ? ' class="is-me"' : ''}><span class="board-rank">${r.rank}</span><span class="board-name">${esc(r.name)}</span><span class="board-score">${r.score}</span></li>`;
+  const row = (r) => `<li${isMe(r) ? ' class="is-me"' : ''}><span class="board-rank">${r.rank}</span>${whoHTML(r, 'board-name')}<span class="board-score">${r.score}</span></li>`;
   const rest = list.top.slice(3);
   const outside = me && !list.top.some(isMe);
   const count = `${list.players} ${list.players === 1 ? 'player' : 'players'}${tab === 'weekly' ? ' · Monday to Sunday' : ''}`;
@@ -1322,11 +1335,17 @@ function boardHTML(data, tab, { curve = false } = {}) {
   return `${curvePart}${podiumHTML(list.top, isMe)}${others}<p class="board-count">${count}</p>`;
 }
 
-// The top three stand on a podium, first in the middle. Ties share a rank, so the block's
-// colour and height follow the rank: two players tied for first both get gold.
+// A name on the board, in the player's name color, that opens their player card. Rows from before
+// the shop have no id, so they're plain text.
+const whoHTML = (r, className) => (r.id
+  ? `<button type="button" class="${className} board-who" data-id="${r.id}" style="${nameStyle(r.look)}">${esc(r.name)}</button>`
+  : `<span class="${className}">${esc(r.name)}</span>`);
+
+// The top three stand on a podium, first in the middle, each as their own goldfish in the look
+// they bought, first place crowned. Ties share a rank, so the block's colour and height follow the
+// rank: two players tied for first both get gold.
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];
-let championURL = null;
 
 function podiumHTML(top, isMe) {
   const spots = [0, 1, 2].map((i) => {
@@ -1334,24 +1353,31 @@ function podiumHTML(top, isMe) {
     const rank = r ? r.rank : i + 1;
     const block = `<span class="podium-block" aria-hidden="true">${rank}</span>`;
     if (!r) return `<li class="podium-spot is-open medal-${MEDALS[rank - 1]}" aria-hidden="true">${block}</li>`;
-    championURL ||= champion().toDataURL();
-    const crown = rank === 1 ? `<img class="podium-champ" src="${championURL}" alt="">` : '';
+    const fish = `<img class="podium-champ${rank === 1 ? '' : ' is-runner'}" src="${podiumFish(r.look || {}, rank === 1)}" alt="">`;
     const you = isMe(r) ? '<span class="podium-you">You</span>' : '';
     return `<li class="podium-spot medal-${MEDALS[rank - 1]}${isMe(r) ? ' is-me' : ''}">
-      <span class="sr-only">${PLACES[rank - 1]} place:</span>${crown}
-      <span class="podium-name">${esc(r.name)}</span>${you}
+      <span class="sr-only">${PLACES[rank - 1]} place:</span>${fish}
+      ${whoHTML(r, 'podium-name')}${you}
       <span class="podium-score">${r.score}</span>${block}</li>`;
   });
   return `<ol class="podium">${spots.join('')}</ol>`;
 }
 
-// Draws the board into a box and returns a function that reloads it.
-function mountBoard(box, { onLoad, curve = false } = {}) {
+// Draws the board into a box and returns a function that reloads it. `back` is where a player card
+// opened from it goes back to, when the board is in the sheet the card replaces.
+function mountBoard(box, { onLoad, curve = false, back = null } = {}) {
   boardState.data = null;
   box.innerHTML = `<div class="board-tabs" role="group" aria-label="Which board">
       <button type="button" data-tab="daily">Today</button><button type="button" data-tab="weekly">This week</button>
     </div><div class="board-body"><p class="empty">Loading the board…</p></div>`;
   const body = box.querySelector('.board-body');
+  body.addEventListener('click', (event) => {
+    const who = event.target.closest('[data-id]');
+    if (!who) return;
+    audio.unlock();
+    audio.click();
+    openCard(Number(who.dataset.id), { name: who.textContent, back });
+  });
   // The podium rises when the board first shows and on a tab switch, not when a refresh
   // brings the same board back.
   let shown = '';
@@ -1430,7 +1456,7 @@ function openBoard() {
     <div id="sheetBoard"></div>`);
   $('sheetNick')?.addEventListener('click', () => openNickname());
   $('sheetRequest')?.addEventListener('click', () => { audio.click(); openNameRequest(); });
-  const load = mountBoard($('sheetBoard'), { curve: true });
+  const load = mountBoard($('sheetBoard'), { curve: true, back: () => openBoard() });
   startBoardPolling(() => {
     if (el.sheet.open && $('sheetBoard')) load();
     else if (document.body.dataset.screen !== 'results') stopBoardPolling();
@@ -1885,21 +1911,25 @@ function sayAppealReply() {
   return true;
 }
 
-// For getting on the board outside the Daily: from the title, the board or results.
-function openNickname() {
+// For getting on the board outside the Daily: from the title, the board or results. On a phone,
+// which can't play ranked, the name is for the shop.
+function openNickname({ then = null } = {}) {
   if (blockedByBan()) return;
-  openSheet('Get on the board', `
-    <p class="nick-lead">Put in your name, then choose Ranked when you start a Daily. Everyone gets the same seven prompts, and the board fills up as people finish.</p>
+  openSheet(ON_PHONE ? 'Make a shop name' : 'Get on the board', `
+    <p class="nick-lead">${ON_PHONE
+    ? 'Your name for collecting Flakes and looks. Phones don’t play ranked, so it won’t be on the leaderboard.'
+    : 'Put in your name, then choose Ranked when you start a Daily. Everyone gets the same seven prompts, and the board fills up as people finish.'}</p>
     ${nickFormHTML('Save')}
     ${anonButtonHTML('Go anonymous')}
     <ul class="how-steps nick-rules">
-      <li>The board shows names and scores, never answers.</li>
-      <li>Your spot on the board lives in this browser. Clearing its data loses it.</li>
+      ${ON_PHONE ? '' : '<li>The board shows names and scores, never answers.</li>'}
+      <li>Your name${shopOpen() ? ' and Flakes live' : ' lives'} in this browser. Clearing its data loses ${shopOpen() ? 'them' : 'it'}.</li>
     </ul>`);
   $('nickInput').focus();
   wireNickForm(() => {
     closeSheet();
     if (G.phase === 'title') refreshTitle();
+    then?.();
   });
 }
 
@@ -2009,6 +2039,7 @@ function openHow() {
       ${ON_PHONE ? '<li>The Daily is on computers only. On a phone or tablet, play Endless.</li>' : ''}
       ${ranked.available ? '<li>Before each Daily, pick Ranked to put your score on the leaderboard, or Just for fun. Ranked is one try, scored by the server, with no photos, and switching away during a question makes it score 0.</li>' : ''}
       <li>Not on our list? An AI referee checks it, so real deep cuts still count.</li>
+      ${shopOpen() ? '<li>Playing earns Flakes. Spend them in the Shop on looks for your goldfish. Nothing costs real money.</li>' : ''}
       <li>Tap the mic to say your answer instead of typing it.</li>
       <li>Daily answers are counted anonymously to rank how rare each one is, and answers the referee checks are saved anonymously too. Ranked scores are tied to your name on the board, but your answers never show there.</li>
     </ul>
@@ -2109,6 +2140,7 @@ function openMenu() {
     ON_PHONE || banned ? null : ['Today’s Daily', 'menuDaily'],
     ['Endless · practice', 'menuEndless'],
     ranked.available && !banned ? ['Leaderboard', 'menuBoard'] : null,
+    shopOpen() && !banned ? ['Shop', 'menuShop'] : null,
     ranked.available && !banned && pollOpen() ? [POLL.title, 'menuPoll'] : null,
     banned ? null : ['Archive', 'menuArchive'],
     ['My stats', 'menuStats'],
@@ -2133,6 +2165,7 @@ function openMenu() {
   });
   $('menuArchive')?.addEventListener('click', openArchive);
   $('menuBoard')?.addEventListener('click', () => openBoard());
+  $('menuShop')?.addEventListener('click', () => openShop());
   $('menuStats').addEventListener('click', openStats);
   $('menuHow').addEventListener('click', openHow);
   $('menuNews').addEventListener('click', openNews);
@@ -2375,6 +2408,7 @@ function wire() {
     else openNickname();
   });
   $('btnNews').addEventListener('click', () => { audio.click(); openNews(); });
+  el.btnShop.addEventListener('click', () => { audio.unlock(); audio.click(); openShop(); });
   if (voiceSupported) {
     el.btnMic.hidden = false;
     el.btnMic.addEventListener('click', toggleVoice);
@@ -2455,6 +2489,17 @@ async function boot() {
   syncViewport();
   const theme = activeTheme(currentDate());
   world = new World($('world'), { theme });
+  initShop({
+    openSheet, closeSheet, esc, audio, openBoard, openNickname,
+    onLook: (look) => world.setLook(look),
+    refreshTitle: () => { if (G.phase === 'title') refreshTitle(); },
+    // On the Christmas lake every goldfish wears a Santa hat unless it has a hat of its own.
+    seasonHat: theme?.name === 'christmas' ? 'santa' : null,
+    onPhone: ON_PHONE,
+    banned: () => isBanned(),
+  });
+  // The look this device last saw, until the server says what it is now.
+  world.setLook(myLook());
   if (theme) {
     document.documentElement.dataset.theme = theme.name;
     $('themeNote').textContent = theme.note;
@@ -2500,6 +2545,8 @@ async function boot() {
   // before everything; whatever was due opens after them.
   checkRanked().then((status) => {
     if (G.phase === 'title') refreshTitle();
+    // Flakes and the look, which another device may have changed.
+    if (status && !status.banned) refreshShop();
     if (G.phase !== 'title' || el.sheet.open) return;
     const next = () => {
       if (G.phase !== 'title' || el.sheet.open) return;

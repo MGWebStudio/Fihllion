@@ -1,8 +1,25 @@
 // What's new, newest first. The newest entry's `short` shows on the title screen until the player
 // opens the list. Keep lines short and in players' terms. Times are Mountain Time.
 // `big: true` makes an entry an announcement: it pops up once when the game opens, and its chip
-// on the title screen turns gold until it's been seen.
+// on the title screen turns gold until it's been seen. `from` (ms) keeps an entry hidden until then,
+// so an update can ship before its day; the preview site and this PC show it anyway.
 export const CHANGELOG = [
+  {
+    date: '2026-12-01',
+    time: '12:00 AM',
+    from: Date.UTC(2026, 11, 1, 7),
+    big: true,
+    title: 'The Christmas update is here',
+    short: 'The Christmas update',
+    lead: 'The shop is open, and the bowl moved out onto a frozen lake.',
+    items: [
+      'Open the Shop for fish skins, hats, buddies, anchors, answer boards and more. New items every Monday.',
+      'Earn Flakes by playing. Every ranked Daily you’ve already played paid too, so check your Flakes.',
+      'Every goldfish gets a free Santa hat.',
+      'Tap any name on the leaderboard to see their goldfish and how they’ve been doing.',
+      'Endless pays a few Flakes too, so phones can shop. Use a code to put your name on your phone and computer both.',
+    ],
+  },
   {
     date: '2026-11-23',
     time: '9:39 AM',

@@ -1,12 +1,13 @@
 // Shop cosmetics for the Christmas update: fish skins and hats, drawn on the same pixel grid as the
-// goldfish (sprites.js). Nothing in the live game uses this yet; preview/wardrobe.html shows them.
+// goldfish (sprites.js). The shop (shop-ui.js), the game world (world.js) and the leaderboard draw
+// them; preview/wardrobe.html shows them all. Prices and what's for sale are in shop.js.
 //
 // A skin recolours the goldfish's palette letters (K outline, O body, D body shade, L body light,
 // Y belly, T fin, t fin stripe, W eye white, E pupil). A patterned skin also has `pattern(x, y, ch)`,
 // which returns a colour for that pixel of the fish or nothing to keep the skin's plain colour.
 // A hat is drawn with its bottom row on the top of the head (row 4 of the goldfish grid), starting
 // `x` pixels from the fish's left edge, like the pilgrim hat and the leaderboard crown.
-import { GOLDFISH, FISH_COLOURS, BOAT, SANTA_HAT, boat } from './sprites.js';
+import { GOLDFISH, FISH_COLOURS, BOAT, SANTA_HAT, boat, paintCrown } from './sprites.js';
 
 export const RARITY = {
   plankton: { name: 'Plankton', price: 100, colour: '#c4f5d6' },
@@ -501,9 +502,9 @@ export const BUBBLES = [
 ];
 
 // The goldfish with a trail of bubbles rising behind it.
-export function bubbleTrail(bubbleId) {
+export function bubbleTrail(bubbleId, look = {}) {
   const trail = BUBBLES.find((item) => item.id === bubbleId);
-  const fish = dressedFish(null, null);
+  const fish = dressedFish(look.skin, look.hat, look.face);
   const canvas = document.createElement('canvas');
   canvas.width = fish.width;
   canvas.height = fish.height + 14;
@@ -679,33 +680,38 @@ export const DECOR = [
   },
 ];
 
+// Puts a decoration in place of the castle, on the back half of the boat (boat().back).
+export function decorateBowl(back, decorId) {
+  const decor = DECOR.find((item) => item.id === decorId);
+  if (!decor) return;
+  const ctx = back.getContext('2d');
+  // Paint the castle over with the water and gravel behind it, the same way boat() draws them.
+  const gravel = ['#d9b46a', '#b98d4c', '#e8cf95', '#a7773d'];
+  for (let y = 34; y <= 44; y += 1) {
+    for (let x = 60; x <= 69; x += 1) {
+      ctx.fillStyle = y >= 44 ? gravel[(x * 7 + y * 3) % gravel.length] : y > BOAT.bowl.y + 12 ? '#3fb9c9' : '#62d1da';
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  const width = Math.max(...decor.rows.map((row) => row.length));
+  const left = 65 - Math.floor(width / 2);
+  const top = 45 - decor.rows.length;
+  decor.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch === '.' || !decor.colours[ch]) return;
+    ctx.fillStyle = decor.colours[ch];
+    ctx.fillRect(left + x, top + y, 1, 1);
+  }));
+}
+
 // The boat and bowl as they sit on the title screen, with a decoration in place of the castle.
 export function bowlScene(decorId) {
   const { back, front } = boat();
+  decorateBowl(back, decorId);
   const canvas = document.createElement('canvas');
   canvas.width = BOAT.w;
   canvas.height = BOAT.h;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(back, 0, 0);
-  const decor = DECOR.find((item) => item.id === decorId);
-  if (decor) {
-    // Paint the castle over with the water and gravel behind it, the same way boat() draws them.
-    const gravel = ['#d9b46a', '#b98d4c', '#e8cf95', '#a7773d'];
-    for (let y = 34; y <= 44; y += 1) {
-      for (let x = 60; x <= 69; x += 1) {
-        ctx.fillStyle = y >= 44 ? gravel[(x * 7 + y * 3) % gravel.length] : y > BOAT.bowl.y + 12 ? '#3fb9c9' : '#62d1da';
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-    const width = Math.max(...decor.rows.map((row) => row.length));
-    const left = 65 - Math.floor(width / 2);
-    const top = 45 - decor.rows.length;
-    decor.rows.forEach((row, y) => [...row].forEach((ch, x) => {
-      if (ch === '.' || !decor.colours[ch]) return;
-      ctx.fillStyle = decor.colours[ch];
-      ctx.fillRect(left + x, top + y, 1, 1);
-    }));
-  }
   ctx.drawImage(front, 0, 0);
   return canvas;
 }
@@ -820,3 +826,135 @@ export function dressedFish(skinId, hatId, faceId) {
   if (hatId) paintHat(ctx, hatId, 0, HAT_ROOM);
   return canvas;
 }
+
+// Looks ----------------------------------------------------------------------------------------
+// A look is what a player wears in each shop slot (shop.js), like { skin: 'koi', hat: 'beanie' }.
+
+const byId = (list, id) => list.find((item) => item.id === id) || null;
+const blank = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+
+// The goldfish in a skin and face stuff, the size of the plain goldfish, for the game world.
+export function fishSprite(look = {}) {
+  const canvas = blank(GOLDFISH[0].length, GOLDFISH.length);
+  const ctx = canvas.getContext('2d');
+  paintFish(ctx, look.skin, 0, 0);
+  if (look.face) paintFace(ctx, look.face, 0, 0);
+  return canvas;
+}
+
+// A hat on its own, and where its top-left sits on the goldfish grid, the way world.js draws hats.
+export function hatSprite(hatId) {
+  const hat = hatById.get(hatId);
+  if (!hat) return null;
+  return { canvas: spriteCanvas(hat), at: { x: hat.x, y: HEAD_TOP + (hat.drop || 0) - (hat.rows.length - 1) } };
+}
+
+// A player's fish as the leaderboard and player card show it: in their look, or crowned for first place.
+export function lookFish(look = {}, { crown = false } = {}) {
+  if (!crown) return dressedFish(look.skin, look.hat, look.face);
+  const canvas = blank(GOLDFISH[0].length, GOLDFISH.length + 4);
+  const ctx = canvas.getContext('2d');
+  paintFish(ctx, look.skin, 0, 4);
+  if (look.face) paintFace(ctx, look.face, 0, 4);
+  paintCrown(ctx, 0, 0);
+  return canvas;
+}
+
+export const buddySprite = (buddyId) => {
+  const buddy = byId(BUDDIES, buddyId);
+  return buddy ? spriteCanvas(buddy) : null;
+};
+
+// A bubble trail's shapes, one canvas per shape and tint, for the bubbles behind the fish in world.js.
+export function trailSprites(bubbleId) {
+  const trail = byId(BUBBLES, bubbleId);
+  if (!trail) return null;
+  const out = [];
+  for (const tint of trail.tints) {
+    for (const shape of trail.shapes) {
+      const canvas = blank(Math.max(...shape.map((row) => row.length)), shape.length);
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = tint;
+      shape.forEach((row, y) => [...row].forEach((ch, x) => {
+        if (ch === 'B') ctx.fillRect(x, y, 1, 1);
+      }));
+      if (shape[1]?.includes('w')) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(shape[1].indexOf('w'), 1, 1, 1);
+      }
+      out.push(canvas);
+    }
+  }
+  return out;
+}
+
+export const boardStyle = (boardId) => byId(BOARDS, boardId);
+
+// Shop pictures --------------------------------------------------------------------------------
+
+// The goldfish with a buddy swimming just below and behind it.
+export function withBuddy(buddyId, look = {}) {
+  const fish = dressedFish(look.skin, look.hat, look.face);
+  const art = buddySprite(buddyId);
+  const canvas = blank(fish.width + 4, fish.height + Math.max(0, art.height - 8));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(fish, 4, 0);
+  ctx.drawImage(art, 0, canvas.height - art.height);
+  return canvas;
+}
+
+// An anchor hanging from a rope, the way it shows during a dive.
+export function onRope(anchorId) {
+  const art = anchorCanvas(anchorId);
+  const canvas = blank(30, art.height + 6);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#c9b48a';
+  ctx.fillRect(Math.floor((canvas.width - art.width) / 2) + 8, 0, 1, 7);
+  ctx.drawImage(art, Math.floor((canvas.width - art.width) / 2), 6);
+  return canvas;
+}
+
+// An answer board on its rope above the plain anchor. Its text is drawn in the game's font, so wait
+// for the font before drawing one.
+export function boardScene(boardId, text = 'Pizza') {
+  const canvas = blank(240, 150);
+  const ctx = canvas.getContext('2d');
+  const anchor = anchorCanvas(null);
+  const anchorH = anchor.height * 3;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(anchor, 120 - (anchor.width * 3) / 2, 150 - anchorH - 4, anchor.width * 3, anchorH);
+  ctx.fillStyle = '#c9a66b';
+  ctx.fillRect(118, 150 - anchorH - 24, 4, 22);
+  drawBoard(ctx, boardId, text, 120, 150 - anchorH - 24, 4, 38);
+  return canvas;
+}
+
+// A badge in the middle of a small tile.
+export function badgeTile(badgeId) {
+  const art = spriteCanvas(byId(BADGES, badgeId));
+  const canvas = blank(Math.max(20, art.width + 4), Math.max(16, art.height + 2));
+  canvas.getContext('2d').drawImage(art, Math.floor((canvas.width - art.width) / 2), Math.floor((canvas.height - art.height) / 2));
+  return canvas;
+}
+
+// The picture on an item's tile in the shop. Things worn on the fish are shown on the player's own
+// fish. Name colors, card backgrounds and titles are text and CSS, drawn by the shop itself.
+export function itemArt(slot, id, look = {}) {
+  if (slot === 'skin') return dressedFish(id, look.hat, look.face);
+  if (slot === 'hat') return dressedFish(look.skin, id, look.face);
+  if (slot === 'face') return dressedFish(look.skin, look.hat, id);
+  if (slot === 'buddy') return withBuddy(id, look);
+  if (slot === 'anchor') return onRope(id);
+  if (slot === 'bubbles') return bubbleTrail(id, look);
+  if (slot === 'decor') return bowlScene(id);
+  if (slot === 'board') return boardScene(id);
+  if (slot === 'badge') return badgeTile(id);
+  return null;
+}
+
+// Names, rarities and CSS for every item, by slot, so the shop can find an item from its key.
+const ART = {
+  skin: SKINS, hat: HATS, face: FACES, anchor: ANCHORS, buddy: BUDDIES, bubbles: BUBBLES, board: BOARDS,
+  decor: DECOR, card: CARD_BACKGROUNDS, title: TITLES, name: NAME_COLORS, badge: BADGES,
+};
+export const artFor = (slot, id) => byId(ART[slot] || [], id);
