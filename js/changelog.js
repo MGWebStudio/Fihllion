@@ -5,9 +5,8 @@
 // so an update can ship before its day; the preview site and this PC show it anyway.
 export const CHANGELOG = [
   {
-    date: '2026-12-01',
-    time: '12:00 AM',
-    from: Date.UTC(2026, 11, 1, 7),
+    date: '2026-11-30',
+    time: '7:00 AM',
     big: true,
     title: 'The Christmas update is here',
     short: 'The Christmas update',

@@ -2,8 +2,9 @@
 // afterward, so nothing has to be undone by hand. Adding ?theme=thanksgiving, ?theme=christmas or ?theme=none to the
 // address overrides the date, for testing.
 const THEMES = [
-  { name: 'thanksgiving', from: [11, 10], to: [11, 30], note: 'Happy Thanksgiving from the bowl' },
-  { name: 'christmas', from: [12, 1], to: [12, 31], note: 'Merry Christmas from the bowl' },
+  { name: 'thanksgiving', from: [11, 10], to: [11, 29], note: 'Happy Thanksgiving from the bowl' },
+  // Christmas started a day early in 2026, on Nov 30, when the Christmas update went live.
+  { name: 'christmas', from: [11, 30], to: [12, 31], note: 'Merry Christmas from the bowl' },
 ];
 
 export function activeTheme(date) {
