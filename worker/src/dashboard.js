@@ -260,10 +260,10 @@ async function allNames(env) {
 // as they're opened.
 async function playerPanel(env, data) {
   const { found: player, error, close } = await findPlayer(env, data, `id, name, name_kind, name_before, name_at, created, (${STILL_BANNED}) AS banned,
-    banned_until, paused, rename_offer, name_request, name_request_no, appeal, appeal_at, appeal_state, appeal_reply`);
+    banned_until, paused, rename_offer, name_request, name_request_no, appeal, appeal_at, appeal_state, appeal_reply, look`);
   if (error) return { error, close };
   const db = env.DB;
-  const [runs, messages, feedback] = await db.batch([
+  const [runs, messages, feedback, flakes, owned] = await db.batch([
     // Each run's place among the players on that day's board, counting this player as if they're on it.
     db.prepare(`SELECT r.day, r.score, r.score_was, r.flags, r.finished, r.rounds,
         (SELECT COUNT(*) FROM runs o JOIN players p ON p.id = o.player WHERE o.day = r.day AND o.player != r.player AND ${ON_BOARD} AND o.score > r.score) + 1 AS place,
@@ -271,6 +271,9 @@ async function playerPanel(env, data) {
       FROM runs r WHERE r.player = ?1 ORDER BY r.day DESC LIMIT ?2`).bind(player.id, RUNS_SHOWN),
     db.prepare('SELECT id, text, at, seen_at FROM messages WHERE player = ?1 ORDER BY at DESC LIMIT 30').bind(player.id),
     db.prepare('SELECT at, text, device, place FROM feedback WHERE player = ?1 ORDER BY at DESC LIMIT 10').bind(player.id),
+    // The shop (shop.js): their Flakes and what they have.
+    db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM flakes WHERE player = ?1').bind(player.id),
+    db.prepare('SELECT item, how FROM owned WHERE player = ?1 ORDER BY at').bind(player.id),
   ]);
   const rows = (result) => result.results || [];
   const list = rows(runs).map((run) => ({ ...run, rounds: parseJSON(run.rounds) || [] }));
@@ -291,6 +294,7 @@ async function playerPanel(env, data) {
     prompts,
     messages: rows(messages),
     feedback: rows(feedback),
+    shop: { flakes: rows(flakes)[0]?.n ?? 0, owned: rows(owned), look: parseJSON(player.look) || {} },
   };
 }
 

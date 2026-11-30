@@ -1126,9 +1126,17 @@
         <div class="meta">${esc([dateTime(row.at), row.device, row.place].filter(Boolean).join(' · '))}</div>
         <div class="text">${esc(row.text)}</div></li>`).join('')}</ul></div></section>` : '';
 
+    // The shop: Flakes, what they have (bought, earned or given) and what they're wearing.
+    const shop = p.shop ? `<section><h3>Shop<small>${num(p.shop.flakes)} Flakes</small></h3><div class="card">
+        ${p.shop.owned.length ? `<p class="line">${p.shop.owned.map((row) => `${esc(row.item)}${row.how === 'buy' ? '' : ` (${esc(row.how)})`}`).join(', ')}</p>`
+          : '<p class="empty">Nothing yet.</p>'}
+        ${Object.keys(p.shop.look).length ? `<p class="note">Wearing ${esc(Object.entries(p.shop.look).map(([slot, id]) => `${slot}: ${id}`).join(', '))}</p>` : ''}
+      </div></section>` : '';
+
     $('panelBody').innerHTML = `
       ${tags ? `<div class="panel-tags">${tags}</div>` : ''}
       <section><h3>Answers<small>${p.runs.length ? `${num(p.runs.length)} ranked ${p.runs.length === 1 ? 'run' : 'runs'}` : ''}</small></h3><div class="card">${runs}</div></section>
+      ${shop}
       <section><h3>Message</h3><div class="card">${message}</div></section>
       <section><h3>Ban, pause, name</h3><div class="card"><div class="act-block">${ban}</div><div class="act-block">${pause}</div>${name}</div></section>
       ${appeal}
