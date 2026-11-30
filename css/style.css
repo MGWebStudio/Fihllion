@@ -871,6 +871,10 @@ dialog#sheet.is-announce .sheet-head h2 { font-size: 46px; }
 .shop-canvas-anchor { width: 66px; }
 .shop-canvas-decor { width: 156px; }
 .shop-canvas-board { width: 100%; }
+.shop-canvas-boat, .shop-canvas-bowl { width: 156px; }
+.shop-canvas-sea { width: 96px; }
+.shop-canvas.is-big.shop-canvas-boat, .shop-canvas.is-big.shop-canvas-bowl { width: 280px; }
+.shop-canvas.is-big.shop-canvas-sea { width: 150px; }
 .shop-canvas-badge { width: 60px; }
 .shop-canvas.is-big.shop-canvas-skin, .shop-canvas.is-big.shop-canvas-hat, .shop-canvas.is-big.shop-canvas-face { width: 180px; }
 .shop-canvas.is-big.shop-canvas-buddy, .shop-canvas.is-big.shop-canvas-bubbles { width: 190px; }

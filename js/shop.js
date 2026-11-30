@@ -21,9 +21,10 @@ export const runFlakes = (score, finished) => Math.round(score / FLAKES_PER) + (
 export const PRICES = { plankton: 100, schooler: 200, rare: 400, deep: 750, fihllion: 1200 };
 
 // Where each kind of item shows: on the fish (skin, hat, face), in the water (anchor, buddy, bubble
-// trail, answer board), in the bowl (decor), on the leaderboard (name color) and on the player card
-// (card background, title, badges).
-export const SLOTS = ['skin', 'hat', 'face', 'buddy', 'anchor', 'bubbles', 'board', 'decor', 'name', 'card', 'title'];
+// trail, answer board, the whole sea), on the boat (boat, bowl or tank, decor), on the leaderboard
+// (name color) and on the player card (card background, title, badges). Boats, the tank and seas are
+// drawn in cosmetics-more.js, everything else in cosmetics.js.
+export const SLOTS = ['skin', 'hat', 'face', 'buddy', 'anchor', 'bubbles', 'board', 'decor', 'boat', 'bowl', 'sea', 'name', 'card', 'title'];
 
 // rarity: one of PRICES, 'free' (everyone has it), 'default' (what everyone starts with) or 'earn'
 // (never sold; see `earn` for how). season: only sold in that season (Christmas is Dec 1-31, the same
@@ -44,6 +45,9 @@ const LIST = {
   bubbles: [['rainbow', 'rare'], ['hearts', 'schooler'], ['stars', 'schooler'], ['snowflakes', 'schooler', 'christmas']],
   board: [['driftwood', 'plankton'], ['chalkboard', 'schooler'], ['neon', 'rare'], ['map', 'rare']],
   decor: [['chest', 'schooler'], ['ship', 'rare'], ['diver', 'schooler'], ['volcano', 'rare']],
+  boat: [['pirate', 'deep'], ['canoe', 'schooler'], ['sled', 'rare', 'christmas'], ['raft', 'plankton'], ['yacht', 'deep']],
+  bowl: [['square', 'rare']],
+  sea: [['purple', 'rare'], ['lava', 'deep'], ['glow', 'rare']],
   name: [['gold', 'fihllion'], ['ocean', 'rare'], ['rainbow', 'deep']],
   card: [['sea', 'default'], ['kelp', 'schooler'], ['sunset', 'schooler'], ['night', 'schooler']],
   title: [['deepdiver', 'rare'], ['planktonhunter', 'schooler'], ['certifiedblub', 'schooler']],
@@ -87,9 +91,12 @@ const LINEUP = (() => {
   return out;
 })();
 
+// The week of Mon Nov 30, 2026, when the shop opens, starts at the top of the lineup: one of each kind.
+const FIRST_WEEK = 4;
 export function weekItems(day) {
-  const week = Math.floor(day / 7);
-  const start = (week * WEEKLY) % LINEUP.length;
+  const week = Math.floor(day / 7) - FIRST_WEEK;
+  const n = LINEUP.length;
+  const start = (((week * WEEKLY) % n) + n) % n;
   return Array.from({ length: Math.min(WEEKLY, LINEUP.length) }, (_, i) => LINEUP[(start + i) % LINEUP.length]);
 }
 
