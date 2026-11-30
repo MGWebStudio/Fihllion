@@ -10,7 +10,8 @@
 //   POST /admin/appeal {"id": 12, "at": 1764..., "lift": true|false, "reply"?: "..."} -> a ban appeal answered:
 //                      the ban lifted, with a note the player sees once, or kept (decideAppeal in ranked.js)
 //   POST /admin/ban    {"name": "Sam", "hours": 24|null} -> the player banned, for that many hours or until
-//                      it's lifted, like node admin.mjs ban ({"id": 12} instead of the name, from the player panel)
+//                      it's lifted, like node admin.mjs ban ({"id": 12} instead of the name, from the player panel);
+//                      "removed": {"day", "score"} when it took their Daily for today off the boards
 //   POST /admin/unban  {"id": 12} -> a ban lifted, like node admin.mjs unban
 //   GET  /admin/names  every player's name, for the Players box's suggestions as a name is typed
 //   POST /admin/player {"id": 12} or {"name": "Sam"}, and "day"? -> the player panel: who they are, their runs
@@ -26,7 +27,7 @@ import PAGE from './dashboard.html';
 import { POLL, pollOpen } from '../../js/poll.js';
 import { TIERS, PROMPTS_PER_DIVE } from '../../js/content.js';
 import { EPOCH, utcToday, loadCalendar, findPrompt, parseJSON, REFEREE_MODES, refereeMode } from './shared.js';
-import { anonName, decideName, decideAppeal, STILL_BANNED, ON_BOARD, MESSAGE_MAX } from './ranked.js';
+import { anonName, decideName, decideAppeal, removeToday, STILL_BANNED, ON_BOARD, MESSAGE_MAX } from './ranked.js';
 import { sameKey } from './pc.js';
 
 const MIN_PASSWORD = 12;
@@ -349,17 +350,19 @@ async function makeAnonymous(env, data) {
 
 // A ban from the dashboard, the same as node admin.mjs ban: Endless only, off every board, until it
 // ends or is lifted. A new ban starts with no appeal. Banning someone who's already banned only
-// changes how long it lasts, so an appeal they've sent still waits.
+// changes how long it lasts, so an appeal they've sent still waits. Their Daily for today comes off
+// the boards for good, even once the ban is lifted (removeToday in ranked.js).
 async function banPlayer(env, { id, name }, hours) {
   if (!Number.isInteger(id) && !name.trim()) return { error: 'Type the name of the player to ban.' };
   const { found, error } = await findPlayer(env, Number.isInteger(id) ? { id } : { name }, `id, name, (${STILL_BANNED}) AS still`);
   if (error) return { error };
   const until = hours ? Date.now() + hours * 3600000 : null;
+  const removed = await removeToday(env, found.id);
   await env.DB.prepare(found.still
     ? 'UPDATE players SET banned_until = ?2 WHERE id = ?1'
     : 'UPDATE players SET banned = 1, banned_until = ?2, appeal = NULL, appeal_at = NULL, appeal_state = NULL, appeal_reply = NULL WHERE id = ?1')
     .bind(found.id, until).run();
-  return { name: found.name, until, already: Boolean(found.still) };
+  return { name: found.name, until, already: Boolean(found.still), removed };
 }
 
 // Lifting a ban from the dashboard's list, the same as node admin.mjs unban: back on the boards with
