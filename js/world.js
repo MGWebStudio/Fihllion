@@ -1,5 +1,6 @@
 import * as art from './sprites.js';
 import * as cos from './cosmetics.js';
+import * as more from './cosmetics-more.js';
 import { TIERS, METRES_PER_POINT } from './content.js';
 import { audio } from './audio.js';
 
@@ -162,13 +163,26 @@ export class World {
     this.trailSprites = null;
     this.buddySprite = null;
     this.buddyAt = null;
+    this.sea = more.DEFAULT_SEA;
+    this.seaPlants = [];
+    this.seaMotes = [];
   }
 
   // The player's look from the shop (shop.js): their fish's skin, face and hat, the anchor and board
-  // their answers hang on, the bubbles behind them, a buddy, and the decoration in their bowl. A hat
-  // of their own beats the season's.
+  // their answers hang on, the bubbles behind them, a buddy, their boat, bowl or tank and what's in
+  // it, and the sea itself. A hat of their own beats the season's.
   setLook(look = {}) {
-    const decorChanged = (this.look.decor || null) !== (look.decor || null);
+    const old = this.look;
+    const boatChanged = ['decor', 'boat', 'bowl'].some((slot) => (old[slot] || null) !== (look[slot] || null));
+    if ((old.sea || null) !== (look.sea || null)) {
+      this.sea = more.SEAS.find((sea) => sea.id === look.sea) || more.DEFAULT_SEA;
+      this.seaPlants = more.seaPlants(this.sea);
+      this.seaMotes = more.seaMotes(this.sea);
+      for (const name of Object.keys(this.dark)) {
+        this.dark[name] = this.sea.id ? more.seaSilhouette(name, this.sea, 'dark') : art.silhouette(name, '#04263a');
+        this.light[name] = this.sea.id ? more.seaSilhouette(name, this.sea, 'light') : art.silhouette(name, '#3f6480');
+      }
+    }
     this.look = look;
     this.fishSprite = cos.fishSprite(look);
     const hat = look.hat ? cos.hatSprite(look.hat) : null;
@@ -178,8 +192,8 @@ export class World {
     this.boardStyle = look.board || null;
     this.trailSprites = look.bubbles ? cos.trailSprites(look.bubbles) : null;
     this.buddySprite = look.buddy ? cos.buddySprite(look.buddy) : null;
-    if (decorChanged) {
-      this.boat = art.boat();
+    if (boatChanged) {
+      this.boat = look.boat || look.bowl ? more.boatParts(look.boat || null, look.bowl || null) : art.boat();
       cos.decorateBowl(this.boat.back, look.decor);
       if (this.theme === 'christmas') art.dressBoatForChristmas(this.boat);
       if (this.theme === 'thanksgiving') art.dressBoatForThanksgiving(this.boat);
@@ -1118,7 +1132,7 @@ export class World {
 
   // The water's colour at depth `m`, darkened near the surface at night.
   waterColor(m) {
-    const color = waterRGB(m);
+    const color = this.sea.id ? more.seaRGB(this.sea, m) : waterRGB(m);
     return this.night ? mix(color, NIGHT_WATER, 0.45 * (1 - smooth(0, 500, m))) : color;
   }
 
@@ -1175,7 +1189,7 @@ export class World {
       const yw = Math.round(yS / P + this.swell(x)) * P;
       ctx.fillStyle = water;
       ctx.fillRect(x, yw, step, bottom - yw);
-      ctx.fillStyle = 'rgba(236,255,250,.9)';
+      ctx.fillStyle = this.sea.foam;
       ctx.fillRect(x, yw, step, P);
     }
   }
@@ -1185,7 +1199,7 @@ export class World {
     if (alpha <= 0.002) return;
     const { W, H, P } = this;
     const row = P * 4;
-    const tint = this.night ? '200,225,255' : '232,255,240';
+    const tint = this.night ? this.sea.raysNight : this.sea.rays;
     const hole = this.lake && this.lake.hole;
     for (let i = 0; i < 6; i += 1) {
       const x0 = W * (0.08 + i * 0.17) + Math.sin(this.time * 0.25 + i) * 18 * this.dpr;
@@ -1220,7 +1234,7 @@ export class World {
       const row = Math.round((y + scroll) / rowPx);
       const color = this.waterColor(m);
       const lift = smooth(1500, 5000, m) * (parallax < 1 ? 16 : 7);
-      ctx.fillStyle = rgb(mix(color, [lift, lift + 3, lift + 10], darken));
+      ctx.fillStyle = rgb(mix(color, this.sea.wall || [lift, lift + 3, lift + 10], darken));
       const left = Math.round((this.wallWidth(m, row, 3.1 + parallax) * widen) / P) * P;
       const right = Math.round((this.wallWidth(m, row, 17.7 + parallax) * widen) / P) * P;
       ctx.fillRect(0, y, left, rowPx);
@@ -1242,9 +1256,19 @@ export class World {
       const root = this.wallWidth(m, row, onRight ? 18.7 : 4.1);
       const baseX = onRight ? W - root + 2 * P : root - 2 * P;
       const y0 = this.m2y(m);
+      // A sea theme puts some of its own plants on the walls instead of kelp.
+      const plants = this.seaPlants;
+      if (plants.length && hash(c + 61) < this.sea.plantShare) {
+        const plant = plants[c % plants.length];
+        if (y0 - plant.height * P < this.m2y(0) + 10 * P) continue;
+        const px = Math.round((onRight ? baseX - plant.width * P : baseX) / P) * P;
+        this.blit(ctx, plant, px + (plant.width * P) / 2, y0 - (plant.height * P) / 2, onRight);
+        continue;
+      }
       const segments = 9 + Math.floor(hash(c + 9) * 16);
       const shade = 1 - smooth(60, 260, m) * 0.68;
-      ctx.fillStyle = rgb([14 + 16 * shade, 70 + 58 * shade, 66 + 16 * shade]);
+      const { kelp } = this.sea;
+      const frond = rgb(mix(kelp.dark, kelp.lit, shade));
       for (let s = 0; s < segments; s += 1) {
         const lean = (onRight ? -1 : 1) * s * 0.55 * P;
         const sway = Math.sin(this.time * 0.9 + s * 0.42 + c) * s * 0.26 * P;
@@ -1252,6 +1276,7 @@ export class World {
         const y = y0 - s * 2 * P;
         // Kelp stops short of the surface (and of the ice, on the lake).
         if (y < this.m2y(0) + 10 * P) break;
+        ctx.fillStyle = kelp.tip && s === segments - 1 ? rgb(kelp.tip) : frond;
         ctx.fillRect(x, y, P * 2, P * 2);
         if (s % 3 === 1 && s < segments - 1) ctx.fillRect(x + (s % 2 ? -P * 2 : P * 2), y, P * 2, P);
       }
@@ -1329,17 +1354,29 @@ export class World {
   drawSnow(ctx) {
     const { W, H, P } = this;
     const surfaceY = this.m2y(0) + 14 * P;
-    for (const s of this.snow) {
-      let y = (s.y * H - this.cam * this.ppm * s.z + this.time * s.v * H) % H;
+    const { sea } = this;
+    const motes = this.seaMotes;
+    this.snow.forEach((s, i) => {
+      // A sea theme turns some of the specks into its own: sparkles, embers (which rise), plankton.
+      const mote = motes.length && s.blink < sea.moteShare ? motes[i % motes.length] : null;
+      const drift = mote && sea.motes[i % motes.length].rise ? -1 : 1;
+      let y = (s.y * H - this.cam * this.ppm * s.z + drift * this.time * s.v * H) % H;
       if (y < 0) y += H;
-      if (y < surfaceY) continue;
+      if (y < surfaceY) return;
+      const x = Math.round((s.x * W) / P) * P;
+      if (mote) {
+        ctx.globalAlpha = 0.5 + s.z * 0.4;
+        ctx.drawImage(mote, x, Math.round(y / P) * P, mote.width * P, mote.height * P);
+        ctx.globalAlpha = 1;
+        return;
+      }
       const m = this.y2m(y);
       const deep = smooth(600, 2500, m);
       const blink = deep > 0.4 && s.blink > 0.8 ? 0.45 + 0.55 * Math.sin(this.time * 2 + s.blink * 40) : 0;
-      ctx.fillStyle = blink > 0 ? `rgba(140,235,255,${blink})` : `rgba(226,244,255,${0.2 + s.z * 0.2})`;
+      ctx.fillStyle = blink > 0 ? `rgba(${sea.glint},${blink})` : `rgba(${sea.snow},${0.2 + s.z * 0.2})`;
       const size = s.z > 0.8 ? P : Math.max(1, P / 2);
-      ctx.fillRect(Math.round((s.x * W) / P) * P, Math.round(y / P) * P, size, size);
-    }
+      ctx.fillRect(x, Math.round(y / P) * P, size, size);
+    });
   }
 
   layoutCaptions(ctx) {

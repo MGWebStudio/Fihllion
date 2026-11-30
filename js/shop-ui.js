@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { IS_PREVIEW } from './server.js';
 import { ITEM, SLOTS, SHOP_OPENS, FLAKES_PER, FINISH_BONUS, ENDLESS_FLAKES, ENDLESS_PER_DAY, cleanLook } from './shop.js';
 import { RARITY, artFor, itemArt, lookFish, spriteCanvas, badgeTile } from './cosmetics.js';
+import { BOATS, TANKS, SEAS, boatScene, seaSwatch } from './cosmetics-more.js';
 
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 let deps = null; // see initShop
@@ -13,14 +14,27 @@ const S = { status: null, tab: 'shop', trying: null, busy: false };
 
 const SLOT_NAMES = {
   skin: 'Fish skins', hat: 'Hats', face: 'Face stuff', buddy: 'Buddies', anchor: 'Anchors', bubbles: 'Bubble trails',
-  board: 'Answer boards', decor: 'Bowl decorations', name: 'Name colors', card: 'Card backgrounds', title: 'Titles', badge: 'Badges',
+  board: 'Answer boards', decor: 'Bowl decorations', boat: 'Boats', bowl: 'Bowls', sea: 'Sea themes',
+  name: 'Name colors', card: 'Card backgrounds', title: 'Titles', badge: 'Badges',
 };
 const SLOT_HINTS = {
   skin: 'Your goldfish’s colors.', hat: 'Sits on your fish’s head.', face: 'Worn on your fish’s face.',
   buddy: 'Swims along with your fish.', anchor: 'Drags your answers down.', bubbles: 'Rise behind your fish as it dives.',
   board: 'The sign each answer hangs on.', decor: 'Goes in your bowl instead of the castle.',
+  boat: 'Carries your bowl out on the water.', bowl: 'Your goldfish’s home on the boat.', sea: 'Changes the water and everything living in it.',
   name: 'Your name on the leaderboard and your card.', card: 'Behind your player card.', title: 'Under your name on your player card.',
 };
+
+// Boats, the tank and seas are drawn in cosmetics-more.js; everything else in cosmetics.js.
+const MORE = { boat: BOATS, bowl: TANKS, sea: SEAS };
+const infoFor = (slot, id) => (MORE[slot] ? MORE[slot].find((item) => item.id === id) || null : artFor(slot, id));
+function artCanvas(slot, id, look) {
+  const christmas = Boolean(deps.seasonHat);
+  if (slot === 'boat') return boatScene({ boatId: id, tankId: look.bowl || null, christmas });
+  if (slot === 'bowl') return boatScene({ boatId: look.boat || null, tankId: id, christmas });
+  if (slot === 'sea') return seaSwatch(id, { w: 64, h: 96, night: christmas });
+  return itemArt(slot, id, look);
+}
 
 // A fish-food flake, the shop's coin.
 const FLAKE = { rows: ['..OO...', '.OYYOO.', 'OYyYYYO', '.OYYyO.', '..OOO..'], colours: { O: '#c9560a', Y: '#ff9a3c', y: '#ffd08a' } };
@@ -130,7 +144,7 @@ const wearing = (key) => {
 function artElement(key) {
   const { esc } = deps;
   const item = ITEM.get(key);
-  const info = artFor(item.slot, item.id);
+  const info = infoFor(item.slot, item.id);
   const me = ranked.player();
   if (item.slot === 'name') return `<span class="shop-name-art" style="${info.css}">${esc(me?.name || 'You')}</span>`;
   if (item.slot === 'title') return `<span class="shop-title-art">${esc(info.name)}</span>`;
@@ -144,7 +158,7 @@ function paintArt(root, look) {
     const item = ITEM.get(node.dataset.key);
     const slot = node.querySelector('[data-art]');
     if (slot) {
-      const canvas = itemArt(item.slot, item.id, shown(look));
+      const canvas = artCanvas(item.slot, item.id, shown(look));
       if (canvas) {
         canvas.className = `shop-canvas shop-canvas-${item.slot}`;
         slot.replaceWith(canvas);
@@ -162,7 +176,7 @@ function paintArt(root, look) {
 function tile(key, { mode }) {
   const { esc } = deps;
   const item = ITEM.get(key);
-  const info = artFor(item.slot, item.id);
+  const info = infoFor(item.slot, item.id);
   const tier = RARITY[item.rarity];
   let tag;
   if (mode === 'stuff') tag = wearing(key) ? '<span class="shop-tag is-on">Wearing</span>' : '<span class="shop-tag">Tap to wear</span>';
@@ -308,7 +322,7 @@ function wearToggle(key) {
 function openItem(key, note = '') {
   const { esc } = deps;
   const item = ITEM.get(key);
-  const info = artFor(item.slot, item.id);
+  const info = infoFor(item.slot, item.id);
   const tier = RARITY[item.rarity];
   const have = owns(key);
   const short = item.price - S.status.flakes;
@@ -341,7 +355,7 @@ function openItem(key, note = '') {
 function confirmBuy(key) {
   const { esc } = deps;
   const item = ITEM.get(key);
-  const info = artFor(item.slot, item.id);
+  const info = infoFor(item.slot, item.id);
   deps.audio.click();
   const actions = document.querySelector('.shop-actions');
   actions.innerHTML = `<p class="shop-confirm">Buy ${esc(info?.name || item.id)} for ${flakes(item.price)} Flakes?</p>
