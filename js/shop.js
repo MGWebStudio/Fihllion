@@ -4,9 +4,9 @@
 // Flakes are earned only by playing. Nothing costs real money.
 import { hashOf } from './content.js';
 
-// The shop opens at midnight Mountain Time on Dec 1, 2026, with the Christmas update. The server can
-// open it sooner with SHOP_FROM (the preview server does, for testing).
-export const SHOP_OPENS = Date.UTC(2026, 11, 1, 7);
+// The shop opened with the Christmas update on Nov 30, 2026 (midnight Mountain Time that day). The
+// server can open it sooner with SHOP_FROM (the preview server does, for testing).
+export const SHOP_OPENS = Date.UTC(2026, 10, 30, 7);
 
 // Earning. A ranked Daily pays its score divided by FLAKES_PER, plus FINISH_BONUS when all seven
 // prompts were played. Every ranked Daily ever played pays once, so players who started before the
@@ -27,7 +27,7 @@ export const PRICES = { plankton: 100, schooler: 200, rare: 400, deep: 750, fihl
 export const SLOTS = ['skin', 'hat', 'face', 'buddy', 'anchor', 'bubbles', 'board', 'decor', 'boat', 'bowl', 'sea', 'name', 'card', 'title'];
 
 // rarity: one of PRICES, 'free' (everyone has it), 'default' (what everyone starts with) or 'earn'
-// (never sold; see `earn` for how). season: only sold in that season (Christmas is Dec 1-31, the same
+// (never sold; see `earn` for how). season: only sold in that season (Christmas is Nov 30-Dec 31, the same
 // as the Christmas look), but worn any time once you have it.
 const LIST = {
   skin: [
@@ -65,7 +65,7 @@ export const forSale = (item) => Boolean(PRICES[item.rarity]);
 export const GIVEN = ITEMS.filter((item) => item.rarity === 'free' || item.rarity === 'default').map((item) => item.key);
 
 // Seasons run on the same dates as the seasonal looks in theme.js.
-const SEASONS = { christmas: { from: [12, 1], to: [12, 31] } };
+const SEASONS = { christmas: { from: [11, 30], to: [12, 31] } };
 export function seasonOn(season, date) {
   const range = SEASONS[season];
   if (!range) return false;
