@@ -13,12 +13,24 @@
 //                          for the name question, or when the admin offered or forced a new name
 //   POST /ranked/request   {"key", "name"} or {"key", "cancel": true} -> {"request": {"name", "state"}|null}, a different
 //                          name that changes once the admin approves it
+//   POST /ranked/appeal    {"key", "text"}                       -> {"appeal": {"state": "waiting", "at"}}, a banned
+//                          player asking for the ban to be lifted; the admin answers on the dashboard
+//   POST /ranked/read      {"key", "ids": [3, 4]}                -> {"read": 2}, the admin's messages the game has shown
+//   Every /ranked/status also has "messages": [{"id", "text", "at"}], the admin's messages this player
+//   hasn't seen yet (sent from the dashboard's player panel), banned or not.
+//   A banned player's /ranked/status is {"banned": true, "name", "appeal", "until"} ("until": when a timed ban
+//   ends, or null), and everything else is {"error": "banned"}. Once the appeal is answered, "appeal" is
+//   {"state": "yes"|"no", "at"}, with "reply" when the admin lifted it with a note.
 //   POST /ranked/board    {"key"?, "day"?}                      -> today's and this week's boards
 import { COUNTDOWN, LIMIT, PROMPTS_PER_DIVE, TIERS, withHiddenAnswer } from '../../js/content.js';
 import { buildIndex, findAnswer } from '../../js/match.js';
 import { parseJSON, cleanTyped, loadCalendar, findPrompt, judge } from './shared.js';
 
 const GRACE_MS = 2500; // network time on top of the clock the player sees
+const APPEAL_MAX = 600; // characters, the same as the feedback box
+export const REPLY_MAX = 300; // characters in the admin's note with a lifted appeal
+export const MESSAGE_MAX = 500; // characters in a message from the admin
+const MESSAGES_AT_ONCE = 5;
 // Answers passed along by the Google relay (relay/google-apps-script.js) take an extra hop each way,
 // so they get more time before they count as late.
 const RELAY_GRACE_MS = 4000;
@@ -37,7 +49,18 @@ export async function ranked(action, text, env, reply, json, { relayed = false }
     if (action === 'board') return json(await board(env, data));
     const player = await playerFor(env, data.key);
     if (!player) return json({ error: 'unknown' });
-    if (player.banned) return json({ error: 'banned' });
+    // A banned player can see that they're banned and appeal it, and nothing else. The game keeps
+    // their key, so the appeal is theirs and its answer reaches them.
+    if (player.banned) {
+      if (action === 'status') {
+        return json({ banned: true, name: player.name, appeal: appealFor(player), until: player.banned_until || null, messages: await unseenMessages(env, player) });
+      }
+      if (action === 'appeal') return json(await appeal(env, player, data));
+      if (action === 'read') return json(await readMessages(env, player, data));
+      return json({ error: 'banned' });
+    }
+    if (action === 'appeal') return json({ error: 'not-banned' });
+    if (action === 'read') return json(await readMessages(env, player, data));
     if (action === 'rename') return json(await rename(env, player, data));
     if (action === 'request') return json(await requestName(env, player, data));
     if (action === 'status') return json(await status(env, player));
@@ -122,8 +145,17 @@ async function join(env, data) {
 
 export async function playerFor(env, key) {
   if (typeof key !== 'string' || key.length < 16 || key.length > 100) return null;
-  return env.DB.prepare('SELECT id, name, banned, paused, rename_offer, name_kind, name_request, name_request_no FROM players WHERE key_hash = ?1')
+  const player = await env.DB.prepare(`SELECT id, name, banned, banned_until, paused, rename_offer, name_kind, name_request, name_request_no,
+      appeal_at, appeal_state, appeal_reply FROM players WHERE key_hash = ?1`)
     .bind(await sha256(key)).first();
+  // A timed ban that has run out is lifted the first time the player's game asks.
+  if (player?.banned && player.banned_until && player.banned_until <= Date.now()) {
+    await env.DB.prepare('UPDATE players SET banned = 0, banned_until = NULL WHERE id = ?1 AND banned_until = ?2')
+      .bind(player.id, player.banned_until).run();
+    player.banned = 0;
+    player.banned_until = null;
+  }
+  return player;
 }
 
 // The name question, or a name change the admin offered (node admin.mjs offer-rename) or requires
@@ -213,6 +245,38 @@ export async function decideName(env, id, requested, approve) {
   return { was: player.name, name: requested };
 }
 
+// Ban appeals ----------------------------------------------------------------------------
+
+// A banned player asks for the ban to be lifted. One appeal waits at a time; after a turned-down
+// one they can send another.
+async function appeal(env, player, data) {
+  const text = typeof data.text === 'string' ? data.text.trim().slice(0, APPEAL_MAX) : '';
+  if (text.length < 2) return { error: 'empty' };
+  if (player.appeal_state === 'waiting') return { error: 'waiting', appeal: appealFor(player) };
+  const at = Date.now();
+  await env.DB.prepare("UPDATE players SET appeal = ?2, appeal_at = ?3, appeal_state = 'waiting', appeal_reply = NULL WHERE id = ?1")
+    .bind(player.id, text, at).run();
+  return { appeal: { state: 'waiting', at } };
+}
+
+const appealFor = (player) => {
+  if (!player.appeal_state) return null;
+  const reply = player.appeal_state === 'yes' && player.appeal_reply;
+  return { state: player.appeal_state, at: player.appeal_at, ...(reply ? { reply } : {}) };
+};
+
+// The admin's answer to an appeal, from the dashboard. Only the appeal the admin read is decided.
+// Lifting it puts the player back on the boards with their scores, with the admin's note if there is
+// one; turning it down keeps the ban.
+export async function decideAppeal(env, id, at, lift, reply = '') {
+  const player = await env.DB.prepare('SELECT id, name, banned, appeal_at, appeal_state FROM players WHERE id = ?1').bind(id).first();
+  if (!player || player.appeal_state !== 'waiting' || player.appeal_at !== at) return { error: 'That appeal changed. Refresh and look again.' };
+  const note = lift ? reply.trim().slice(0, REPLY_MAX) || null : null;
+  await env.DB.prepare(`UPDATE players SET appeal_state = ?3, appeal_reply = ?4${lift ? ', banned = 0, banned_until = NULL' : ''} WHERE id = ?1 AND appeal_at = ?2`)
+    .bind(id, at, lift ? 'yes' : 'no', note).run();
+  return { name: player.name, lifted: lift, reply: Boolean(note) };
+}
+
 // Runs -----------------------------------------------------------------------------------
 
 async function getRun(env, player, day) {
@@ -263,7 +327,33 @@ async function status(env, player) {
     rename: player.rename_offer === 2 ? 'forced' : player.rename_offer === 1 ? 'offer' : null,
     nameCheck: needsName(env, player),
     request: requestFor(player),
+    appeal: appealFor(player), // a lifted ban says so once
+    messages: await unseenMessages(env, player),
   };
+}
+
+// Messages from the admin -----------------------------------------------------------------
+// Written to one player from the dashboard's player panel. Their game shows the ones not seen yet
+// when it opens, a few at a time and oldest first, and says so here, which the panel shows as seen.
+
+async function unseenMessages(env, player) {
+  try {
+    const { results } = await env.DB.prepare('SELECT id, text, at FROM messages WHERE player = ?1 AND seen_at IS NULL ORDER BY at LIMIT ?2')
+      .bind(player.id, MESSAGES_AT_ONCE).all();
+    return results;
+  } catch (error) {
+    // Never worth breaking the status over (a database without migration 0016, say).
+    console.log('MESSAGES', error.message);
+    return [];
+  }
+}
+
+async function readMessages(env, player, data) {
+  const ids = Array.isArray(data.ids) ? [...new Set(data.ids.filter(Number.isInteger))].slice(0, MESSAGES_AT_ONCE) : [];
+  if (!ids.length) return { read: 0 };
+  const result = await env.DB.prepare(`UPDATE messages SET seen_at = ?2 WHERE player = ?1 AND seen_at IS NULL
+      AND id IN (${ids.map((_, i) => `?${i + 3}`).join(', ')})`).bind(player.id, Date.now(), ...ids).run();
+  return { read: result.meta?.changes ?? 0 };
 }
 
 async function question(env, player, data) {
@@ -388,7 +478,11 @@ function ranked_(rows, key) {
 }
 
 // Banned and paused players stay off the boards, and so does a nickname that has to change.
-const ON_BOARD = 'p.banned = 0 AND p.paused = 0 AND p.rename_offer < 2';
+// A timed ban that has run out counts as over right away: the player is back on the boards before
+// their game next asks the server (which clears it for good).
+const NOW_MS = "CAST(strftime('%s', 'now') AS INTEGER) * 1000";
+export const STILL_BANNED = `banned = 1 AND (banned_until IS NULL OR banned_until > ${NOW_MS})`;
+export const ON_BOARD = `(p.banned = 0 OR p.banned_until <= ${NOW_MS}) AND p.paused = 0 AND p.rename_offer < 2`;
 
 async function board(env, data) {
   const loaded = await loadCalendar(env);
