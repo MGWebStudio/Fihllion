@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 Thumbs.db
 .wrangler/
+# Local server settings and secrets (wrangler dev). Never commit.
+.dev.vars
