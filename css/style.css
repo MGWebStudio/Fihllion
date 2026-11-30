@@ -453,6 +453,7 @@ body[data-screen="results"] #btnSound, body[data-screen="results"] #btnMenu { di
 .curve-note { margin: 0 0 10px; font-size: 19px; line-height: 1.3; color: var(--muted); }
 .curve { margin-bottom: 14px; }
 .curve svg { shape-rendering: crispEdges; }
+.curve svg path { shape-rendering: geometricPrecision; }
 .curve .curve-edge { fill: none; stroke: #ffe39a; stroke-width: 2; }
 .curve .curve-edge.is-rest { stroke: #8cc4dd; }
 .curve .curve-mark { stroke: var(--cream); stroke-width: 2; stroke-dasharray: 2 3; }

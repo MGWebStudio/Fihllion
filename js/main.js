@@ -1078,30 +1078,48 @@ function renderCurve(box) {
   const width = Math.round(box.clientWidth || 320);
   const height = 150;
   const m = { l: 8, r: 8, t: 40, b: 22 }; // room above the curve for your fish and its label
-  const xMax = Math.max(100, Math.ceil((Math.max(...scores, mine ?? 0) + 25) / 100) * 100);
-  const x = (v) => Math.round(m.l + (v / xMax) * (width - m.l - m.r));
+  // The curve ends at the top score (or yours, if it's higher), so it stops where the scores do.
+  const xMax = Math.max(10, ...scores, mine ?? 0);
+  const x = (v) => m.l + (v / xMax) * (width - m.l - m.r);
   const base = height - m.b;
-  // A smoothed count of scores, stepped like the pixel art around it.
+  // A smoothed count of scores, eased down to the floor at 0 and at the top score so the curve
+  // lands on the line at both ends instead of stopping in midair.
   const mean = scores.reduce((sum, s) => sum + s, 0) / n;
   const sd = Math.sqrt(scores.reduce((sum, s) => sum + (s - mean) ** 2, 0) / n) || 30;
   const band = Math.max(15, 1.06 * sd * n ** -0.2);
-  const STEPS = 56;
-  const step = xMax / STEPS;
-  const density = Array.from({ length: STEPS }, (_, i) => {
-    const at = (i + 0.5) * step;
-    return scores.reduce((sum, s) => sum + Math.exp(-0.5 * ((at - s) / band) ** 2), 0);
+  const ease = Math.min(band * 1.5, xMax * 0.2);
+  const SAMPLES = 72;
+  const at = (i) => (i / SAMPLES) * xMax;
+  const density = Array.from({ length: SAMPLES + 1 }, (_, i) => {
+    const u = clamp(Math.min(at(i), xMax - at(i)) / ease, 0, 1);
+    return scores.reduce((sum, s) => sum + Math.exp(-0.5 * ((at(i) - s) / band) ** 2), 0) * u * u * (3 - 2 * u);
   });
-  const peak = Math.max(...density);
-  const top = (d) => Math.round(base - (d / peak) * (base - m.t));
-  // The curve's top edge gets a bright cap, like the podium blocks.
-  let edge = `M${x(0)},${top(density[0])}`;
-  density.forEach((d, i) => { edge += `${i ? `V${top(d)}` : ''}H${x((i + 1) * step)}`; });
-  const area = `M${x(0)},${base}V${top(density[0])}${edge.slice(edge.indexOf('H'))}V${base}Z`;
-  const tick = xMax <= 400 ? 100 : 200;
-  let axis = `<line x1="${m.l}" x2="${width - m.r}" y1="${base + 1}" y2="${base + 1}" stroke="#1a4a66" stroke-width="2"/>`;
-  for (let v = 0; v <= xMax; v += tick) {
-    axis += `<text x="${x(v)}" y="${height - 6}" text-anchor="${v === 0 ? 'start' : v === xMax ? 'end' : 'middle'}">${v}</text>`;
+  const peak = Math.max(...density) || 1;
+  const pts = density.map((d, i) => [x(at(i)), base - (d / peak) * (base - m.t)]);
+  // How high the curve is at a score, for setting your fish on it.
+  const heightAt = (v) => {
+    const f = clamp(v / xMax, 0, 1) * SAMPLES;
+    const i = Math.min(SAMPLES - 1, Math.floor(f));
+    return pts[i][1] + (pts[i + 1][1] - pts[i][1]) * (f - i);
+  };
+  // The top edge is a smooth line through the samples (each stretch a curve that flows into the
+  // next), never dipping below the floor. It gets a bright cap, like the podium blocks.
+  const r1 = (v) => Math.round(v * 10) / 10;
+  let edge = `M${r1(pts[0][0])},${r1(pts[0][1])}`;
+  for (let i = 0; i < SAMPLES; i += 1) {
+    const [p0, p1, p2, p3] = [pts[Math.max(0, i - 1)], pts[i], pts[i + 1], pts[Math.min(SAMPLES, i + 2)]];
+    edge += `C${r1(p1[0] + (p2[0] - p0[0]) / 6)},${r1(Math.min(base, p1[1] + (p2[1] - p0[1]) / 6))} `
+      + `${r1(p2[0] - (p3[0] - p1[0]) / 6)},${r1(Math.min(base, p2[1] - (p3[1] - p1[1]) / 6))} ${r1(p2[0])},${r1(p2[1])}`;
   }
+  const area = `M${r1(x(0))},${base}L${edge.slice(1)}L${r1(x(xMax))},${base}Z`;
+  // 0, round numbers along the way, and the top score at the end (round numbers too close to it
+  // are left out so the labels don't run together).
+  const tick = xMax <= 450 ? 100 : 200;
+  let axis = `<line x1="${m.l}" x2="${width - m.r}" y1="${base + 1}" y2="${base + 1}" stroke="#1a4a66" stroke-width="2"/>`;
+  for (let v = 0; v < xMax; v += tick) {
+    if (x(xMax) - x(v) > 40) axis += `<text x="${r1(x(v))}" y="${height - 6}" text-anchor="${v === 0 ? 'start' : 'middle'}">${v}</text>`;
+  }
+  axis += `<text x="${r1(x(xMax))}" y="${height - 6}" text-anchor="end">${xMax}</text>`;
   const sorted = [...scores].sort((a, b) => a - b);
   const quart = (q) => sorted[Math.min(n - 1, Math.floor(q * n))];
   const id = `curve${(curveCount += 1)}`;
@@ -1114,18 +1132,18 @@ function renderCurve(box) {
   if (mine === null) {
     shapes = `<path d="${area}" fill="url(#${id}o)"/><path class="curve-edge" d="${edge}"/>`;
   } else {
-    const mx = clamp(x(mine), m.l, width - m.r);
-    const at = top(density[clamp(Math.floor(mine / step), 0, STEPS - 1)]);
+    const mx = Math.round(clamp(x(mine), m.l, width - m.r));
     defs += gradient('b', '#4d8db3', '#1d4862');
     defs += `<clipPath id="${id}c"><rect x="0" y="0" width="${mx}" height="${height}"/></clipPath>`;
     shapes = `<path d="${area}" fill="url(#${id}b)"/><path class="curve-edge is-rest" d="${edge}"/>
       <g clip-path="url(#${id}c)"><path d="${area}" fill="url(#${id}o)"/><path class="curve-edge" d="${edge}"/></g>`;
-    // Your goldfish rides the curve at your score, on the highest step under it so it never sinks
+    // Your goldfish rides the curve at your score, on the highest point under it so it never sinks
     // into a slope, with a dotted line down to the floor.
     fishURL ||= goldfish().toDataURL();
     const fishX = clamp(mx - 15, 0, width - 30);
-    const under = density.filter((_, i) => x((i + 1) * step) > fishX && x(i * step) < fishX + 30).map(top);
-    const fishY = Math.min(at, ...under) - 19;
+    const under = pts.filter(([px]) => px > fishX && px < fishX + 30).map(([, py]) => py);
+    const toScore = (px) => ((px - m.l) / (width - m.l - m.r)) * xMax;
+    const fishY = Math.round(Math.min(heightAt(mine), heightAt(toScore(fishX)), heightAt(toScore(fishX + 30)), ...under) - 19);
     const text = `YOU · ${mine}`;
     const chipW = 16 + text.length * 7;
     const chipX = clamp(mx - chipW / 2, 0, width - chipW);
@@ -1146,14 +1164,16 @@ function renderCurve(box) {
   const show = (event) => {
     const rect = svg.getBoundingClientRect();
     const at = ((event.clientX - rect.left) * (width / rect.width) - m.l) / (width - m.l - m.r) * xMax;
-    const lo = clamp(Math.floor(at / BIN) * BIN, 0, xMax - BIN);
-    const hi = lo + BIN - 5;
+    // The last group runs to the top score, so it always includes it.
+    const last = Math.max(0, Math.floor((xMax - 1) / BIN) * BIN);
+    const lo = clamp(Math.floor(at / BIN) * BIN, 0, last);
+    const hi = lo === last ? xMax : lo + BIN - 5;
     const count = scores.filter((s) => s >= lo && s <= hi).length;
     const you = mine !== null && mine >= lo && mine <= hi;
     tip.innerHTML = `${count} ${count === 1 ? 'diver' : 'divers'}<small>scored ${lo} to ${hi}${you ? ', like you' : ''}</small>`;
     tip.hidden = false;
     const tipW = tip.offsetWidth;
-    tip.style.left = `${clamp(((x(lo + BIN / 2)) / width) * rect.width - tipW / 2, 0, rect.width - tipW)}px`;
+    tip.style.left = `${clamp(((x((lo + hi) / 2)) / width) * rect.width - tipW / 2, 0, rect.width - tipW)}px`;
     tip.style.top = `${-tip.offsetHeight - 6}px`;
   };
   svg.addEventListener('pointermove', show);
@@ -1342,7 +1362,7 @@ const whoHTML = (r, className) => (r.id
   : `<span class="${className}">${esc(r.name)}</span>`);
 
 // The top three stand on a podium, first in the middle, each as their own goldfish in the look
-// they bought, first place crowned. Ties share a rank, so the block's colour and height follow the
+// they bought, first place crowned unless they're wearing a hat. Ties share a rank, so the block's colour and height follow the
 // rank: two players tied for first both get gold.
 const MEDALS = ['gold', 'silver', 'bronze'];
 const PLACES = ['1st', '2nd', '3rd'];

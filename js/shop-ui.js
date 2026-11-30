@@ -500,8 +500,10 @@ export async function openCard(id, { name = '', back = null } = {}) {
 // The leaderboard ------------------------------------------------------------------------------
 
 const fishURLs = new Map();
-// A data URL of a player's fish for the podium, crowned for first place.
-export function podiumFish(look = {}, crown = false) {
+// A data URL of a player's fish for the podium. First place wears the crown, unless they've put on
+// a hat of their own: then the hat shows instead.
+export function podiumFish(look = {}, first = false) {
+  const crown = first && !look.hat;
   const key = `${JSON.stringify(shown(look))}|${crown}`;
   if (!fishURLs.has(key)) fishURLs.set(key, lookFish(crown ? look : shown(look), { crown }).toDataURL());
   return fishURLs.get(key);
