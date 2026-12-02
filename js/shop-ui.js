@@ -388,6 +388,109 @@ function confirmBuy(key) {
   });
 }
 
+// Gifts --------------------------------------------------------------------------------------
+// A few items the admin offered this player (worker/src/shop.js, "Gifts"), shown when the game opens.
+// They try each on, then keep one. Closing the sheet first is fine: it shows again next time.
+
+// Says whether it opened.
+export function openGift(gift) {
+  const items = (Array.isArray(gift?.items) ? gift.items : []).filter((key) => ITEM.has(key));
+  if (!items.length || !Number.isInteger(gift.id) || !shopOpen() || !ranked.player()) return false;
+  giftChoices({ id: gift.id, note: typeof gift.note === 'string' ? gift.note : '', items });
+  return true;
+}
+
+function giftChoices(gift) {
+  const { esc } = deps;
+  deps.openSheet('A gift for you', `<div class="gift">
+      <p class="shop-lead">${esc(gift.note || 'From Fihllion, for free.')}</p>
+      <div class="shop-grid">${gift.items.map((key) => {
+        const item = ITEM.get(key);
+        const tier = RARITY[item.rarity];
+        return `<button type="button" class="shop-item" data-key="${esc(key)}" style="--rarity:${tier.colour}">
+            <span class="shop-art">${artElement(key)}</span>
+            <span class="shop-item-name">${esc(infoFor(item.slot, item.id)?.name || item.id)}</span>
+            <span class="shop-item-meta"><span class="shop-rarity">${esc(tier.name)}</span><span class="shop-tag">Try it on</span></span>
+          </button>`;
+      }).join('')}</div>
+      <p class="shop-note gift-note">You can keep one${gift.items.length === 2 ? ', so look at both first' : gift.items.length > 2 ? `, so look at all ${gift.items.length} first` : ''}.</p>
+    </div>`);
+  const root = document.getElementById('sheetBody');
+  paintArt(root, myLook());
+  root.querySelectorAll('.shop-item').forEach((button) => button.addEventListener('click', () => {
+    deps.audio.click();
+    giftItem(gift, button.dataset.key);
+  }));
+}
+
+// One of the gift's items on their fish, with Keep this one.
+function giftItem(gift, key, note = '') {
+  const { esc } = deps;
+  const item = ITEM.get(key);
+  const tier = RARITY[item.rarity];
+  deps.openSheet(infoFor(item.slot, item.id)?.name || 'A gift for you', `<div class="shop-detail" data-key="${esc(key)}" style="--rarity:${tier.colour}">
+      <div class="shop-detail-art">${artElement(key)}</div>
+      <p class="shop-detail-meta"><span class="shop-rarity">${esc(tier.name)}</span> · A gift</p>
+      <p class="shop-detail-hint">${esc(SLOT_HINTS[item.slot] || '')}</p>
+      ${note ? `<p class="shop-done">${esc(note)}</p>` : ''}
+      <div class="shop-actions">
+        <button id="giftKeep" class="btn btn-primary" type="button">Keep this one</button>
+        ${gift.items.length > 1 ? '<button id="giftBack" class="btn btn-quiet" type="button">See the others</button>' : ''}
+      </div>
+    </div>`);
+  const root = document.getElementById('sheetBody');
+  paintArt(root, { ...myLook(), [item.slot]: item.id });
+  root.querySelectorAll('.shop-canvas').forEach((canvas) => canvas.classList.add('is-big'));
+  document.getElementById('giftBack')?.addEventListener('click', () => { deps.audio.click(); giftChoices(gift); });
+  document.getElementById('giftKeep').addEventListener('click', async () => {
+    if (S.busy) return;
+    S.busy = true;
+    deps.audio.click();
+    document.getElementById('giftKeep').disabled = true;
+    try {
+      const result = await ranked.pickGift(gift.id, key);
+      if (result.picked) {
+        deps.audio.gem();
+        await refreshShop();
+        giftKept(key);
+      } else if (result.error === 'gone') {
+        deps.openSheet('A gift for you', `<p class="empty">You already picked your gift. It’s in My stuff in the shop.</p>`);
+      } else {
+        giftItem(gift, key, result.error === 'owned' ? 'You already have this one. Pick another.' : 'That one isn’t in this gift.');
+      }
+    } catch (error) {
+      console.error(error);
+      giftItem(gift, key, 'Couldn’t keep it. Check your connection and try again.');
+    } finally {
+      S.busy = false;
+    }
+  });
+}
+
+function giftKept(key) {
+  const { esc } = deps;
+  const item = ITEM.get(key);
+  const tier = RARITY[item.rarity];
+  deps.openSheet('It’s yours!', `<div class="shop-detail" data-key="${esc(key)}" style="--rarity:${tier.colour}">
+      <div class="shop-detail-art">${artElement(key)}</div>
+      <p class="shop-done">${esc(infoFor(item.slot, item.id)?.name || item.id)} is in your stuff now.</p>
+      <div class="shop-actions">
+        <button id="giftWear" class="btn btn-primary" type="button">Wear it</button>
+        <button id="giftLater" class="btn btn-quiet" type="button">Later</button>
+      </div>
+    </div>`);
+  const root = document.getElementById('sheetBody');
+  paintArt(root, { ...myLook(), [item.slot]: item.id });
+  root.querySelectorAll('.shop-canvas').forEach((canvas) => canvas.classList.add('is-big'));
+  document.getElementById('giftLater').addEventListener('click', () => { deps.audio.click(); deps.closeSheet(); });
+  document.getElementById('giftWear').addEventListener('click', () => {
+    deps.audio.click();
+    S.tab = 'stuff';
+    if (S.status) putOn({ ...S.status.look, [item.slot]: item.id });
+    else openShop({ tab: 'stuff' });
+  });
+}
+
 // Another device -----------------------------------------------------------------------------
 
 async function makeCode() {

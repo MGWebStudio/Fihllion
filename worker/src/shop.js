@@ -9,6 +9,8 @@
 //   POST /ranked/card     {"id"}                 -> a player's card: name, look, badges and stats, never answers
 //   POST /ranked/link     {"key"}                -> {"code", "expires"}, to put this player on another device
 //   POST /ranked/linked   {"code"}               -> {"name", "key"}, a new key for the same player on this device
+//   POST /ranked/gift     {"key", "id", "item"}  -> {"picked": "skin:galaxy"} or {"error": "gone"|"not-offered"|"owned"},
+//                          keeping one item from a gift the admin offered (/ranked/status has it as "gift")
 //
 // Flakes are rows in the `flakes` table that each happen once ('run:<day>', 'endless:<day>:<n>',
 // 'buy:<item>'), so paying twice or buying twice can't happen however often a request is sent.
@@ -40,7 +42,42 @@ export async function shop(action, env, player, data) {
   if (action === 'wear') return wear(env, player, data);
   if (action === 'endless') return endless(env, player);
   if (action === 'link') return makeLink(env, player);
+  if (action === 'gift') return pickGift(env, player, data);
   return null;
+}
+
+// Gifts --------------------------------------------------------------------------------------
+// The admin offers a player a few items (node admin.mjs gift) and they keep one. The game shows the
+// choice when it opens, from /ranked/status, until they pick. Items they already have aren't shown.
+
+export async function openGift(env, player) {
+  try {
+    const row = await env.DB.prepare('SELECT id, items, note FROM gifts WHERE player = ?1 AND picked IS NULL ORDER BY at LIMIT 1').bind(player.id).first();
+    if (!row) return null;
+    const have = new Set(await ownedKeys(env, player));
+    const items = JSON.parse(row.items).filter((key) => ITEM.has(key) && !have.has(key));
+    return items.length ? { id: row.id, items, note: row.note || null } : null;
+  } catch (error) {
+    // Never worth breaking the status over (a database without migration 0019, say).
+    console.log('GIFT', error.message);
+    return null;
+  }
+}
+
+async function pickGift(env, player, data) {
+  if (!Number.isInteger(data.id) || typeof data.item !== 'string') return { error: 'not-offered' };
+  const row = await env.DB.prepare('SELECT items FROM gifts WHERE id = ?1 AND player = ?2 AND picked IS NULL').bind(data.id, player.id).first();
+  if (!row) return { error: 'gone' };
+  if (!ITEM.has(data.item) || !JSON.parse(row.items).includes(data.item)) return { error: 'not-offered' };
+  if ((await ownedKeys(env, player)).includes(data.item)) return { error: 'owned' };
+  // Only one pick can win, so two taps (or two devices) can't keep two items.
+  const now = Date.now();
+  const [taken] = await env.DB.batch([
+    env.DB.prepare('UPDATE gifts SET picked = ?3, picked_at = ?4 WHERE id = ?1 AND player = ?2 AND picked IS NULL').bind(data.id, player.id, data.item, now),
+    env.DB.prepare(`INSERT OR IGNORE INTO owned (player, item, how, at) SELECT ?2, ?3, 'gift', ?4
+      WHERE EXISTS (SELECT 1 FROM gifts WHERE id = ?1 AND picked = ?3 AND picked_at = ?4)`).bind(data.id, player.id, data.item, now),
+  ]);
+  return taken.meta.changes ? { picked: data.item } : { error: 'gone' };
 }
 
 const balance = async (env, player) => (await env.DB.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM flakes WHERE player = ?1').bind(player.id).first()).n;
