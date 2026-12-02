@@ -24,14 +24,15 @@
 //   {"state": "yes"|"no", "at"}, with "reply" when the admin lifted it with a note.
 //   POST /ranked/board    {"key"?, "day"?}                      -> today's and this week's boards; each row has the
 //                          player's id (for their card) and the part of their look the boards show
-//   POST /ranked/shop, buy, wear, endless, card, link, linked   the shop and player cards: see shop.js
+//   POST /ranked/shop, buy, wear, endless, card, link, linked, gift   the shop, player cards and gifts: see shop.js
+//   /ranked/status also has "gift": {"id", "items", "note"} or null, items the admin offered to pick one from.
 import { COUNTDOWN, LIMIT, PROMPTS_PER_DIVE, TIERS, withHiddenAnswer } from '../../js/content.js';
 import { buildIndex, findAnswer } from '../../js/match.js';
 import { parseJSON, cleanTyped, loadCalendar, findPrompt, judge } from './shared.js';
-import { shop, card, useLink } from './shop.js';
+import { shop, card, useLink, openGift, shopOpen } from './shop.js';
 import { cleanLook } from '../../js/shop.js';
 
-const SHOP_ACTIONS = ['shop', 'buy', 'wear', 'endless', 'link'];
+const SHOP_ACTIONS = ['shop', 'buy', 'wear', 'endless', 'link', 'gift'];
 
 const GRACE_MS = 2500; // network time on top of the clock the player sees
 const APPEAL_MAX = 600; // characters, the same as the feedback box
@@ -374,6 +375,7 @@ async function status(env, player) {
     request: requestFor(player),
     appeal: appealFor(player), // a lifted ban says so once
     messages: await unseenMessages(env, player),
+    gift: shopOpen(env) ? await openGift(env, player) : null, // items the admin offered, to keep one (shop.js)
   };
 }
 

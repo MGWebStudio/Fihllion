@@ -65,6 +65,9 @@ export const shop = () => call('shop', withKey());
 export const buy = (item) => call('buy', withKey({ item }));
 export const wear = (look) => call('wear', withKey({ look }));
 export const endlessPaid = () => call('endless', withKey());
+// Keeping one item from a gift the admin offered (it comes with status). Resolves to { picked } or
+// { error: 'gone' | 'not-offered' | 'owned' }.
+export const pickGift = (id, item) => call('gift', withKey({ id, item }));
 // A player's card from the leaderboard. Anyone can open one, name or not.
 export const card = (id) => call('card', { id });
 // Putting this player on another device: this one gets a code, the other types it in.

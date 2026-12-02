@@ -18,7 +18,7 @@ import { NOTE } from './note.js';
 import { voiceSupported, listen, stopListening, isListening } from './voice.js';
 import { drawLogo, paintIcon, iconURL, goldfish } from './sprites.js';
 import {
-  initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless,
+  initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless, openGift,
 } from './shop-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1574,7 +1574,7 @@ async function checkRanked() {
     ranked.syncName(status.name);
     if (before && status.name && before !== status.name) notice(`Your name on the leaderboard is ${status.name} now.`);
     G.rankedStatus = { paused: Boolean(status.paused), rename: status.rename || null, nameCheck: Boolean(status.nameCheck), request: status.request || null,
-      messages: messagesIn(status) };
+      messages: messagesIn(status), gift: status.gift || null };
     // A name request the admin turned down is said once. An approved one shows up as the new name above.
     const request = status.request;
     if (request?.state === 'no' && store.get('ranked.requestSaid') !== request.name) {
@@ -2560,7 +2560,8 @@ async function boot() {
   setScreen('title');
   // The name question (real name or anonymous) is asked every time until it's answered. A name the
   // admin offered a change, or requires one, is asked too; an offer asks once a day.
-  // Otherwise the note in js/note.js pops up once, and after that an open poll the player hasn't seen.
+  // Otherwise a gift from the admin to pick from (shop-ui.js), until they pick; then the note in
+  // js/note.js pops up once, and after that an open poll the player hasn't seen.
   // An appeal lifted with a note from the admin goes before all of those, and messages from the admin
   // before everything; whatever was due opens after them.
   checkRanked().then((status) => {
@@ -2577,6 +2578,7 @@ async function boot() {
       if (sayAppealReply()) return;
       const renameDue = status?.nameCheck || (status?.rename && !(status.rename === 'offer' && store.get('ranked.renameAsked') === G.today));
       if (renameDue) openRename();
+      else if (status?.gift && openGift(status.gift)) status.gift = null;
       else if (!showNote()) askPoll();
     };
     if (!sayMessages(status, next)) next();

@@ -27,6 +27,10 @@
 //   node admin.mjs approve-name <name> [name...]   give each of these players the name they asked for (use
 //                                  the name they have now); they see it next time they open the game
 //   node admin.mjs deny-name <name> [name...]      turn their request down; they keep their name and can ask again
+//   node admin.mjs gift <name> <item> <item> [...] [--note "text"]   a gift: the game shows them these shop items
+//                                  (like skin:galaxy hat:propeller) next time it opens, and they keep one.
+//                                  The note shows above the choices instead of "From Fihllion, for free."
+//   node admin.mjs gifts           the latest gifts, and what each player picked
 //   add --local to any of them to use the test database on this PC instead of the live one
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -35,6 +39,7 @@ import { dirname, join } from 'node:path';
 import { TIERS, makeCalendar, parsePrompts, mountainToday } from '../js/content.js';
 import { POLL, pollOpen } from '../js/poll.js';
 import { anonName, STILL_BANNED } from './src/ranked.js';
+import { ITEM, forSale } from '../js/shop.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -283,7 +288,39 @@ if (command === 'board') {
       GROUP BY kind, substr(detail, 1, 120) ORDER BY n DESC LIMIT 8`);
     console.table(common);
   }
+} else if (command === 'gift') {
+  // The player and the items, with the note (and its text) taken out first.
+  const rest = args.filter((arg) => arg !== '--local').slice(1);
+  const at = rest.indexOf('--note');
+  const note = at >= 0 ? (rest[at + 1] || '').trim() : '';
+  if (at >= 0) rest.splice(at, 2);
+  const [who, ...keys] = rest;
+  const key = nameKey(who);
+  const [found] = sql(`SELECT id, name FROM players WHERE name_key = '${key}'`);
+  if (!found) throw new Error(`No player called ${who}.`);
+  const notSold = keys.filter((item) => !ITEM.has(item) || !forSale(ITEM.get(item)));
+  if (!keys.length || notSold.length) throw new Error(`Give items from the shop, like skin:galaxy hat:propeller${notSold.length ? ` (not shop items: ${notSold.join(', ')})` : ''}.`);
+  if (note.length > 200) throw new Error('Keep the note to 200 characters.');
+  const have = new Set(sql(`SELECT item FROM owned WHERE player = ${found.id}`).map((row) => row.item));
+  const items = [...new Set(keys)].filter((item) => !have.has(item));
+  const already = keys.filter((item) => have.has(item));
+  if (already.length) console.log(`${found.name} already has ${already.join(', ')}, so it's left out.`);
+  if (!items.length) throw new Error('Nothing left to offer.');
+  const waiting = sql(`SELECT COUNT(*) AS n FROM gifts WHERE player = ${found.id} AND picked IS NULL`)[0].n;
+  // Item keys are letters and a colon only (checked above), so they're safe in the query; the note's quotes are doubled.
+  sql(`INSERT INTO gifts (player, items, note, at) VALUES (${found.id}, '${JSON.stringify(items)}', ${note ? `'${note.replace(/'/g, "''")}'` : 'NULL'}, ${Date.now()})`);
+  console.log(`${found.name} gets to pick one of: ${items.join(', ')}. The game shows it next time they open it.`
+    + (waiting ? ` They have ${waiting} older gift${waiting === 1 ? '' : 's'} waiting, which show first.` : ''));
+} else if (command === 'gifts') {
+  const when = (ms) => (ms ? new Date(ms).toLocaleString('en-US', { timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const rows =sql(`SELECT p.name, g.items, g.note, g.at, g.picked, g.picked_at FROM gifts g JOIN players p ON p.id = g.player ORDER BY g.at DESC LIMIT 30`);
+  if (!rows.length) console.log('No gifts yet.');
+  for (const row of rows) {
+    console.log(`${row.name} · ${when(row.at)} · ${JSON.parse(row.items).join(', ')}${row.note ? ` · "${row.note}"` : ''}`);
+    console.log(`    ${row.picked ? `kept ${row.picked} (${when(row.picked_at)})` : 'not picked yet'}`);
+  }
 } else {
   console.log('Use: node admin.mjs board [day] | answers <name> [day] | feedback [days] | poll | referee [days] | ban | unban | pause | unpause <name> | names | anon <name> | requests | approve-name | deny-name <name>');
-  console.log('     | offer-rename <name> [name...] | force-rename | cancel-rename <name> | names | anon <name> [name...]  [--local]');
+  console.log('     | offer-rename <name> [name...] | force-rename | cancel-rename <name> | names | anon <name> [name...]');
+  console.log('     | gift <name> <item> <item> [--note "text"] | gifts  [--local]');
 }
