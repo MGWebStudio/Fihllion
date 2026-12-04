@@ -70,7 +70,7 @@
 15: Tetris 99
 30: Call of Duty: Black Ops 4|Black Ops 4, Call of Duty: Mobile|COD Mobile, PUBG Mobile, H1Z1, Stumble Guys, Brawl Stars, Apex Legends Mobile
 60: Battlefield V|Battlefield 5, Realm Royale, Spellbreak, Super Mario Bros. 35|Super Mario 35, Pac-Man 99, F-Zero 99, Zombs Royale, Naraka: Bladepoint|Naraka, Super Animal Royale, Hyper Scape, Rules of Survival, Knives Out, Farlight 84, Blood Strike, Warzone Mobile, Counter-Strike: Global Offensive|CS:GO|Danger Zone, Totally Accurate Battlegrounds, Population: One, Sausage Man
-85: Ring of Elysium, The Culling, Islands of Nyne, Rumbleverse, Bloodhunt, Battlelands Royale, Creative Destruction, Red Dead Online, Grand Theft Auto Online|GTA Online, Cuisine Royale, Super People, Eternal Return, ARK: Survival of the Fittest
+85: Ring of Elysium, The Culling, Islands of Nyne, Rumbleverse, Bloodhunt, Battlelands Royale, Creative Destruction, Red Dead Online, Grand Theft Auto Online|GTA Online, Cuisine Royale, Super People, Eternal Return, ARK: Survival of the Fittest, Skillshot City|Skill Shot City|Geneshift|Gene Shift Auto
 100: Darwin Project :: A battle royale where one extra player is the Show Director, who can change the arena while everyone else fights.
 
 ? Name something you collect in a video game
