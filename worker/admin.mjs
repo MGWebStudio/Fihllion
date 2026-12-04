@@ -31,6 +31,8 @@
 //                                  (like skin:galaxy hat:propeller) next time it opens, and they keep one.
 //                                  The note shows above the choices instead of "From Fihllion, for free."
 //   node admin.mjs gifts           the latest gifts, and what each player picked
+//   node admin.mjs thank <#>       thank a player for that feedback (its # from the feedback list), like Thank them on
+//                                  the dashboard: 100 Flakes, the Message in a Bottle badge the first time, and a note
 //   add --local to any of them to use the test database on this PC instead of the live one
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -234,12 +236,12 @@ if (command === 'board') {
   console.table(rows);
 } else if (command === 'feedback') {
   const days = value ? Math.max(1, Math.floor(Number(value)) || 7) : 7;
-  const rows = sql(`SELECT f.at, f.text, f.device, f.place, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player
+  const rows = sql(`SELECT f.id, f.thanked, f.at, f.text, f.device, f.place, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player
     WHERE f.at > ${Date.now() - days * 86400000} ORDER BY f.at`);
   if (!rows.length) console.log(`No feedback in the last ${days} days.`);
   for (const row of rows) {
     const when = new Date(row.at).toLocaleString('en-US', { timeZone: 'America/Denver', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const about = [when, row.name || 'no nickname', row.device, row.place].filter(Boolean).join(' · ');
+    const about = [`#${row.id}`, when, row.name || 'no nickname', row.device, row.place, row.thanked ? 'thanked' : ''].filter(Boolean).join(' · ');
     console.log(`${about}\n  ${row.text.replace(/\n/g, '\n  ')}\n`);
   }
   console.log(`${rows.length} in the last ${days} days.`);
@@ -319,8 +321,29 @@ if (command === 'board') {
     console.log(`${row.name} · ${when(row.at)} · ${JSON.parse(row.items).join(', ')}${row.note ? ` · "${row.note}"` : ''}`);
     console.log(`    ${row.picked ? `kept ${row.picked} (${when(row.picked_at)})` : 'not picked yet'}`);
   }
+} else if (command === 'thank') {
+  // The same as POST /admin/thank (thankFeedback in src/dashboard.js); keep the two alike.
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) throw new Error('Give the feedback’s number, like: node admin.mjs thank 38');
+  const [row] = sql(`SELECT f.player, f.thanked, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player WHERE f.id = ${id}`);
+  if (!row) throw new Error(`No feedback #${id}.`);
+  if (!row.player || !row.name) throw new Error('That feedback was sent without a name, so there’s nobody to thank.');
+  if (row.thanked) throw new Error(`${row.name} was already thanked for #${id}.`);
+  const flakes = 100;
+  const first = !sql(`SELECT 1 AS y FROM owned WHERE player = ${row.player} AND item = 'badge:bottle'`).length;
+  const text = first
+    ? `Thanks for your feedback! It helped make Fihllion better. You got the Message in a Bottle badge and ${flakes} Flakes.`
+    : `Thanks again for your feedback! It helped make Fihllion better. Here are ${flakes} more Flakes.`;
+  const now = Date.now();
+  // Every statement waits on the feedback still being unthanked, so running it twice does nothing.
+  const open = `EXISTS (SELECT 1 FROM feedback WHERE id = ${id} AND thanked IS NULL)`;
+  sql(`INSERT OR IGNORE INTO owned (player, item, how, at) SELECT ${row.player}, 'badge:bottle', 'gift', ${now} WHERE ${open};
+    INSERT OR IGNORE INTO flakes (player, why, amount, at) SELECT ${row.player}, 'thanks:${id}', ${flakes}, ${now} WHERE ${open};
+    INSERT INTO messages (player, text, at) SELECT ${row.player}, '${text.replace(/'/g, "''")}', ${now} WHERE ${open};
+    UPDATE feedback SET thanked = ${now} WHERE id = ${id} AND thanked IS NULL`);
+  console.log(`Thanked ${row.name} for #${id}: ${flakes} Flakes${first ? ' and the Message in a Bottle badge' : ''}. They'll see it next time they open the game.`);
 } else {
   console.log('Use: node admin.mjs board [day] | answers <name> [day] | feedback [days] | poll | referee [days] | ban | unban | pause | unpause <name> | names | anon <name> | requests | approve-name | deny-name <name>');
   console.log('     | offer-rename <name> [name...] | force-rename | cancel-rename <name> | names | anon <name> [name...]');
-  console.log('     | gift <name> <item> <item> [--note "text"] | gifts  [--local]');
+  console.log('     | gift <name> <item> <item> [--note "text"] | gifts | thank <feedback #>  [--local]');
 }

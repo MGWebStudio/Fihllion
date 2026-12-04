@@ -19,6 +19,8 @@
 //   POST /admin/message {"id": 12, "text": "..."} -> a message their game shows once, next time it opens
 //   POST /admin/pause  {"id": 12, "paused": true|false} -> off the boards without a ban, like node admin.mjs pause
 //   POST /admin/score  {"id": 12, "day": 22, "score": 260} -> a run's score changed by hand (the first score is kept)
+//   POST /admin/thank  {"feedback": 31} -> {"name", "first", "flakes"}: that feedback's player thanked, once per
+//                      feedback: the Message in a Bottle badge the first time, THANKS_FLAKES each time, and a note in their game
 //
 // The password is the secret ADMIN_KEY, which only the admin sets (README, "Dashboard"); with no
 // ADMIN_KEY the data stays locked. After MAX_TRIES wrong passwords in an hour, every try is turned
@@ -36,6 +38,8 @@ const MAX_TRIES = 20;
 const DAYS = 14;
 const RUNS_SHOWN = 60; // a player's runs in the panel, newest first
 const SCORE_MAX = PROMPTS_PER_DIVE * Math.max(...TIERS.map((tier) => tier.pts));
+const THANKS_FLAKES = 100; // for each piece of feedback the admin thanks
+const THANKS_BADGE = 'badge:bottle';
 
 const PRIVATE = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
 
@@ -44,7 +48,7 @@ export async function dashboard(request, env, url) {
   if (path === '/admin' && request.method === 'GET') return page();
   const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...PRIVATE, 'Content-Type': 'application/json' } });
   if (!['/admin/data', '/admin/anon', '/admin/name', '/admin/referee', '/admin/appeal', '/admin/ban', '/admin/unban',
-    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score'].includes(path)) return new Response('Not found', { status: 404, headers: PRIVATE });
+    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score', '/admin/thank'].includes(path)) return new Response('Not found', { status: 404, headers: PRIVATE });
 
   const access = await checkPassword(request, env);
   if (access === 'unset') return json(503, { error: 'unset' });
@@ -82,6 +86,12 @@ export async function dashboard(request, env, url) {
       return json(400, { error: `A score is a whole number from 0 to ${SCORE_MAX}.` });
     }
     const result = await setScore(env, data.id, data.day, data.score);
+    return json(result.error ? 400 : 200, result);
+  }
+  if (path === '/admin/thank' && request.method === 'POST') {
+    const data = parseJSON(await request.text()) || {};
+    if (!Number.isInteger(data.feedback)) return json(400, { error: 'Wrong shape' });
+    const result = await thankFeedback(env, data.feedback);
     return json(result.error ? 400 : 200, result);
   }
   if (path === '/admin/name' && request.method === 'POST') {
@@ -184,7 +194,7 @@ async function collect(env) {
     // Everyone banned, with their appeal if they sent one; waiting appeals first, oldest first.
     db.prepare(`SELECT id, name, appeal, appeal_at, appeal_state, banned_until FROM players WHERE ${STILL_BANNED}
       ORDER BY appeal_state = 'waiting' DESC, appeal_at, name LIMIT 60`),
-    db.prepare(`SELECT f.at, f.text, f.device, f.place, p.id, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player
+    db.prepare(`SELECT f.id AS fid, f.thanked, f.at, f.text, f.device, f.place, p.id, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player
       WHERE f.at > ?1 ORDER BY f.at DESC LIMIT 40`).bind(weekAgo),
     db.prepare('SELECT choice, COUNT(*) AS n FROM poll_votes WHERE poll = ?1 GROUP BY choice').bind(POLL?.id || ''),
     db.prepare('SELECT kind, COUNT(*) AS n FROM ai_failures WHERE at > ?1 GROUP BY kind ORDER BY n DESC').bind(Date.now() - 86400000),
@@ -271,7 +281,7 @@ async function playerPanel(env, data) {
         (SELECT COUNT(*) FROM runs o JOIN players p ON p.id = o.player WHERE o.day = r.day AND o.player != r.player AND ${ON_BOARD}) + 1 AS players
       FROM runs r WHERE r.player = ?1 ORDER BY r.day DESC LIMIT ?2`).bind(player.id, RUNS_SHOWN),
     db.prepare('SELECT id, text, at, seen_at FROM messages WHERE player = ?1 ORDER BY at DESC LIMIT 30').bind(player.id),
-    db.prepare('SELECT at, text, device, place FROM feedback WHERE player = ?1 ORDER BY at DESC LIMIT 10').bind(player.id),
+    db.prepare('SELECT id AS fid, thanked, at, text, device, place FROM feedback WHERE player = ?1 ORDER BY at DESC LIMIT 10').bind(player.id),
     // The shop (shop.js): their Flakes and what they have.
     db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM flakes WHERE player = ?1').bind(player.id),
     db.prepare('SELECT item, how FROM owned WHERE player = ?1 ORDER BY at').bind(player.id),
@@ -307,6 +317,30 @@ async function sendMessage(env, id, text) {
   if (error) return { error };
   await env.DB.prepare('INSERT INTO messages (player, text, at) VALUES (?1, ?2, ?3)').bind(found.id, clean, Date.now()).run();
   return { name: found.name };
+}
+
+// A thank-you for helpful feedback. Only feedback with the player's name on it can be thanked, and
+// each piece only once (`thanked` is set first, so a second tap does nothing). The first thanks
+// gives the Message in a Bottle badge; every one pays THANKS_FLAKES, and their game says so once.
+async function thankFeedback(env, id) {
+  const row = await env.DB.prepare(`SELECT f.player, f.thanked, p.name FROM feedback f LEFT JOIN players p ON p.id = f.player
+    WHERE f.id = ?1`).bind(id).first();
+  if (!row) return { error: 'That feedback isn’t there any more. Refresh and look again.' };
+  if (!row.player || !row.name) return { error: 'That feedback was sent without a name, so there’s nobody to thank.' };
+  if (row.thanked) return { error: `You already thanked ${row.name} for that one.` };
+  const now = Date.now();
+  const marked = await env.DB.prepare('UPDATE feedback SET thanked = ?2 WHERE id = ?1 AND thanked IS NULL').bind(id, now).run();
+  if (!marked.meta.changes) return { error: `You already thanked ${row.name} for that one.` };
+  const first = !(await env.DB.prepare('SELECT 1 FROM owned WHERE player = ?1 AND item = ?2').bind(row.player, THANKS_BADGE).first());
+  const text = first
+    ? `Thanks for your feedback! It helped make Fihllion better. You got the Message in a Bottle badge and ${THANKS_FLAKES} Flakes.`
+    : `Thanks again for your feedback! It helped make Fihllion better. Here are ${THANKS_FLAKES} more Flakes.`;
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO owned (player, item, how, at) VALUES (?1, ?2, 'gift', ?3)").bind(row.player, THANKS_BADGE, now),
+    env.DB.prepare('INSERT OR IGNORE INTO flakes (player, why, amount, at) VALUES (?1, ?2, ?3, ?4)').bind(row.player, `thanks:${id}`, THANKS_FLAKES, now),
+    env.DB.prepare('INSERT INTO messages (player, text, at) VALUES (?1, ?2, ?3)').bind(row.player, text, now),
+  ]);
+  return { name: row.name, first, flakes: THANKS_FLAKES };
 }
 
 // Off the boards without a ban, like node admin.mjs pause: ranked is locked and the game says it's

@@ -2365,6 +2365,7 @@ function openFeedback() {
       <p id="fbCount" class="fb-count" aria-hidden="true">0 / ${FEEDBACK_MAX}</p>
       ${onPrompt ? `<p class="fb-note">The prompt you’re on gets sent with it: “${esc(G.prompt.text)}”</p>` : ''}
       ${me ? `<label class="fb-sign"><input id="fbSign" type="checkbox"> Add my name, ${esc(me.name)}</label>` : ''}
+      ${me ? '<p class="fb-note">Helpful feedback with your name on it can earn Flakes and a badge.</p>' : ''}
       <button class="btn btn-primary fb-send" type="submit">Send</button>
       <p id="fbError" class="nick-error" role="alert"></p>
     </form>`);
