@@ -51,7 +51,7 @@ const LIST = {
   name: [['gold', 'fihllion'], ['ocean', 'rare'], ['rainbow', 'deep']],
   card: [['sea', 'default'], ['kelp', 'schooler'], ['sunset', 'schooler'], ['night', 'schooler']],
   title: [['deepdiver', 'rare'], ['planktonhunter', 'schooler'], ['certifiedblub', 'schooler']],
-  badge: [['founder', 'earn'], ['snowflake', 'earn', 'christmas'], ['crown', 'earn'], ['brightidea', 'earn']],
+  badge: [['founder', 'earn'], ['snowflake', 'earn', 'christmas'], ['crown', 'earn'], ['brightidea', 'earn'], ['bottle', 'earn']],
 };
 
 // Every item, keyed "slot:id" ("skin:koi"), since some ids repeat across slots (a gold anchor and a

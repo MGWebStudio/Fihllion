@@ -346,6 +346,8 @@
   .feedback li { display: block; }
   .feedback .meta { font-size: 16px; color: var(--muted); }
   .feedback .text { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+  .feedback .thank { margin-top: 8px; }
+  .feedback .thanked { margin-top: 6px; font: 10px/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.04em; color: var(--glass); }
   .poll-q { margin: 0 0 12px; }
   .opt + .opt { margin-top: 10px; }
   .opt-top { display: flex; justify-content: space-between; gap: 8px; }
@@ -655,7 +657,7 @@
 
     const feedback = d.feedback.length ? `<ul class="rows feedback">${d.feedback.map((row) => `<li>
         <div class="meta">${[esc(dateTime(row.at)), row.id ? nameButton(row.id, row.name) : 'no name', esc(row.device), esc(row.place)].filter(Boolean).join(' · ')}</div>
-        <div class="text">${esc(row.text)}</div></li>`).join('')}</ul>`
+        <div class="text">${esc(row.text)}</div>${row.id ? thankRow(row, row.name) : ''}</li>`).join('')}</ul>`
       : '<p class="empty">No feedback in the last 7 days.</p>';
 
     let poll = '';
@@ -734,6 +736,28 @@
   function changed() {
     load();
     if (panel && $('panel').open) refreshPanel();
+  }
+
+  // Under feedback with a name on it: Thank them, or when it was thanked. A thanks gives the
+  // Message in a Bottle badge the first time and Flakes each time (POST /admin/thank).
+  function thankRow(row, name) {
+    if (!row.fid) return '';
+    if (row.thanked) return `<div class="thanked">Thanked ${esc(dateTime(row.thanked))}</div>`;
+    return `<div class="thank"><button type="button" class="small-btn yes" data-thank="${row.fid}" data-name="${esc(name)}">Thank them</button></div>`;
+  }
+
+  async function thank(button) {
+    const { thank: id, name } = button.dataset;
+    if (!confirm(`Thank ${name} for this feedback? They get 100 Flakes, the Message in a Bottle badge if they don’t have it yet, and a thank-you when they next open the game.`)) return;
+    button.disabled = true;
+    const result = await post('/admin/thank', { feedback: Number(id) });
+    if (result.status !== 200) {
+      button.disabled = false;
+      return flash(problem(result));
+    }
+    const { body } = result;
+    flash(`Thanked ${body.name}: ${body.flakes} Flakes${body.first ? ' and the Message in a Bottle badge' : ''}. They’ll see it next time they open the game.`);
+    changed();
   }
 
   // The list's buttons give a name; the panel's give an id, which stays right if the name changes.
@@ -1127,7 +1151,7 @@
 
     const feedback = p.feedback.length ? `<section><h3>Feedback they sent<small>with their name on it</small></h3><div class="card"><ul class="rows feedback">${p.feedback.map((row) => `<li>
         <div class="meta">${esc([dateTime(row.at), row.device, row.place].filter(Boolean).join(' · '))}</div>
-        <div class="text">${esc(row.text)}</div></li>`).join('')}</ul></div></section>` : '';
+        <div class="text">${esc(row.text)}</div>${thankRow(row, me.name)}</li>`).join('')}</ul></div></section>` : '';
 
     // The shop: Flakes, what they have (bought, earned or given) and what they're wearing.
     const shop = p.shop ? `<section><h3>Shop<small>${num(p.shop.flakes)} Flakes</small></h3><div class="card">
@@ -1282,6 +1306,8 @@
     if (appeal) answerAppeal(appeal);
     const lift = event.target.closest('[data-unban]');
     if (lift) unban(lift);
+    const thanks = event.target.closest('[data-thank]');
+    if (thanks) thank(thanks);
   });
   $('content').addEventListener('submit', (event) => {
     if (event.target.id === 'banForm') {
@@ -1333,6 +1359,7 @@
     else if (target('[data-anon-id]')) makeAnonymous(target('[data-anon-id]'));
     else if (target('[data-score-day]')) changeScore(target('[data-score-day]'));
     else if (target('[data-appeal]')) answerAppeal(target('[data-appeal]'));
+    else if (target('[data-thank]')) thank(target('[data-thank]'));
   });
   dialog.addEventListener('submit', (event) => {
     if (event.target.id !== 'msgForm') return;

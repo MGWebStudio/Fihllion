@@ -287,6 +287,7 @@ function openEarn() {
       ${deps.onPhone ? '' : '<li>Every ranked Daily you played before the shop opened paid too.</li>'}
       <li>Endless pays ${ENDLESS_FLAKES} Flakes a dive, for up to ${ENDLESS_PER_DAY} dives a day.</li>
       <li>Some things can’t be bought: find a One in a Fihllion in a ranked Daily for Golden Scales, and finish #1 on a day’s leaderboard for the Crown Trim badge.</li>
+      <li>Send helpful feedback with your name on it, and you might be thanked with Flakes and the Message in a Bottle badge.</li>
       <li>Nothing in the shop costs real money, ever.</li>
     </ul>
     <button id="earnBack" class="btn btn-quiet shop-back" type="button">Back to the shop</button>`);

@@ -474,6 +474,26 @@ export const BADGES = [
     ],
     colours: { r: '#ffe08a', O: '#d98a12', Y: '#fff1a0', W: '#ffffff', f: '#ff8a1e', E: '#1e1e2a', S: '#a4c2d0', s: '#6f8a99' },
   },
+  {
+    // Given by hand from the dashboard (Thank them, on a player's feedback). Who has it is kept on
+    // the server, in `owned`.
+    id: 'bottle', name: 'Message in a Bottle', earn: 'Sent feedback that made the game better',
+    rows: [
+      '...ccc...',
+      '...cCc...',
+      '...KGK...',
+      '...KwK...',
+      '..KGGGK..',
+      '.KGwGGGK.',
+      '.KwPPPGK.',
+      '.KwlllGK.',
+      '.KGPPPGK.',
+      '.KGlllGK.',
+      '.KGPPPgK.',
+      '..KKKKK..',
+    ],
+    colours: { c: '#8a5524', C: '#c98a4a', K: '#1f6f5c', G: '#7fe0c4', g: '#5cc4a6', w: '#e8fff8', P: '#fff1c9', l: '#b9905a' },
+  },
 ];
 
 // Bubble trails: what rises behind your fish as it sinks. Each has a few shapes the trail cycles
