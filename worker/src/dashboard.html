@@ -337,6 +337,35 @@
   .msgs .text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .msgs .meta { font-size: 16px; color: var(--muted); margin-top: 2px; }
   .msgs .meta b { font-weight: normal; color: var(--glass); }
+  /* Warn or take back: ready-made reasons, the reason, items to take back, then what was sent. */
+  .warn-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .warn-chips .small-btn { min-height: 36px; }
+  .take { border: 0; margin: 14px 0 0; padding: 0; min-width: 0; }
+  .take legend { padding: 0; margin-bottom: 8px; font: 11px/1.2 var(--label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .take-items { display: flex; flex-wrap: wrap; gap: 6px; }
+  .take-item { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 10px; border: 2px solid var(--slate); font-size: 18px; cursor: pointer; }
+  .take-item small { font-size: 15px; color: var(--muted); }
+  .take-item:has(input:checked) { border-color: var(--danger); color: var(--danger); }
+  .take input[type="checkbox"], .quiet input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--danger); }
+  .take-flakes { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 18px; }
+  .take-flakes input {
+    width: 120px;
+    min-height: 44px;
+    font: 20px var(--body);
+    color: var(--cream);
+    background: var(--ink);
+    border: 2px solid var(--slate);
+    padding: 8px 10px;
+    border-radius: 0;
+  }
+  .take-flakes small { font-size: 16px; color: var(--muted); }
+  .quiet { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; font-size: 17px; line-height: 1.2; color: var(--muted); cursor: pointer; }
+  .quiet input { margin-top: 1px; }
+  .warn-go { border-color: var(--danger); color: var(--danger); }
+  .warn-go:hover { background: var(--danger); color: var(--ink); }
+  .warns .took { margin-top: 2px; font-size: 17px; color: var(--danger); }
+  .warns li.undone .text, .warns li.undone .took { color: var(--muted); text-decoration: line-through; }
+  .warns .act { margin-top: 6px; }
   .panel-appeal .appeal-text { display: block; margin-bottom: 8px; }
   .panel-appeal .pair { margin-top: 6px; }
 
@@ -1095,6 +1124,10 @@
     const p = panel;
     const me = p.player;
     const keep = fresh ? {} : {
+      warn: $('warnReason')?.value || '',
+      take: [...document.querySelectorAll('#warnForm input[name="take"]:checked')].map((box) => box.value),
+      flakes: $('warnFlakes')?.value || '',
+      quiet: Boolean($('warnQuiet')?.checked),
       message: $('panelMsg')?.value || '',
       reply: document.querySelector('#panelBody .panel-appeal textarea')?.value || '',
       length: $('panelBanLength')?.value || '',
@@ -1160,15 +1193,52 @@
         ${Object.keys(p.shop.look).length ? `<p class="note">Wearing ${esc(Object.entries(p.shop.look).map(([slot, id]) => `${slot}: ${id}`).join(', '))}</p>` : ''}
       </div></section>` : '';
 
+    // Warnings: the form (a reason, and anything to take back with it), then every one sent, with Undo.
+    const warnings = p.warnings || [];
+    const owned = p.shop?.owned || [];
+    const flakesLeft = Math.max(0, p.shop?.flakes || 0);
+    const takeBack = `<fieldset class="take"><legend>Take back with it</legend>
+        ${owned.length ? `<div class="take-items">${owned.map((row) => `<label class="take-item">
+            <input type="checkbox" name="take" value="${esc(row.item)}">${esc(row.item)}${row.how === 'buy' ? '' : ` <small>${esc(row.how)}</small>`}</label>`).join('')}</div>`
+          : '<p class="empty">No items to take back.</p>'}
+        <label class="take-flakes">Flakes <input id="warnFlakes" type="number" min="0" max="${flakesLeft}" step="1" inputmode="numeric" placeholder="0"
+          ${flakesLeft ? '' : 'disabled'}><small>of ${num(flakesLeft)}</small></label>
+      </fieldset>`;
+    const warnForm = `<form id="warnForm" autocomplete="off">
+        <div class="warn-chips">${WARN_REASONS.map(([label], i) => `<button type="button" class="small-btn" data-warn-reason="${i}">${esc(label)}</button>`).join('')}</div>
+        <textarea id="warnReason" class="reply" rows="3" maxlength="${p.messageMax}" aria-label="Why you’re warning ${esc(me.name)}"
+          placeholder="What they did. They’ll read this."></textarea>
+        ${takeBack}
+        <label class="quiet"><input type="checkbox" id="warnQuiet">Don’t show them a warning. Just take it back and keep this as a note.</label>
+        <div class="msg-go"><button type="submit" class="small-btn warn-go" id="warnGo">Send warning</button></div>
+      </form>`;
+    const warned = warnings.length ? `<ul class="rows msgs warns">${warnings.map((w) => {
+        const took = tookText(w.took);
+        const state = w.quiet ? 'a note, not shown to them' : w.seen_at ? `<b>understood ${esc(dateTime(w.seen_at))}</b>` : 'not seen yet';
+        return `<li class="${w.undone_at ? 'undone' : ''}">
+          <div class="text">${esc(w.reason)}</div>
+          ${took ? `<div class="took">Took back ${esc(took)}</div>` : ''}
+          <div class="meta">sent ${esc(dateTime(w.at))} · ${state}${w.undone_at ? ` · undone ${esc(dateTime(w.undone_at))}` : ''}</div>
+          ${w.undone_at ? '' : `<div class="act"><button type="button" class="small-btn" data-unwarn="${w.id}">${took ? 'Undo and give it back' : 'Undo'}</button></div>`}
+        </li>`;
+      }).join('')}</ul>` : '';
+    const strikes = warnings.filter((w) => !w.quiet && !w.undone_at).length;
+
     $('panelBody').innerHTML = `
-      ${tags ? `<div class="panel-tags">${tags}</div>` : ''}
+      ${tags || strikes ? `<div class="panel-tags">${tags}${strikes ? `<span class="tag bad">${strikes} ${strikes === 1 ? 'warning' : 'warnings'}</span>` : ''}</div>` : ''}
       <section><h3>Answers<small>${p.runs.length ? `${num(p.runs.length)} ranked ${p.runs.length === 1 ? 'run' : 'runs'}` : ''}</small></h3><div class="card">${runs}</div></section>
       ${shop}
+      <section><h3>Warn or take back${strikes ? `<small>${strikes} ${strikes === 1 ? 'warning' : 'warnings'} so far</small>` : ''}</h3><div class="card">${warnForm}${warned}</div></section>
       <section><h3>Message</h3><div class="card">${message}</div></section>
       <section><h3>Ban, pause, name</h3><div class="card"><div class="act-block">${ban}</div><div class="act-block">${pause}</div>${name}</div></section>
       ${appeal}
       ${feedback}`;
     if (!fresh) {
+      if ($('warnReason')) $('warnReason').value = keep.warn;
+      document.querySelectorAll('#warnForm input[name="take"]').forEach((box) => { box.checked = keep.take.includes(box.value); });
+      if ($('warnFlakes') && !$('warnFlakes').disabled) $('warnFlakes').value = keep.flakes;
+      if ($('warnQuiet')) $('warnQuiet').checked = keep.quiet;
+      quietChanged();
       if ($('panelMsg')) $('panelMsg').value = keep.message;
       const replyBox = document.querySelector('#panelBody .panel-appeal textarea');
       if (replyBox) replyBox.value = keep.reply;
@@ -1190,6 +1260,72 @@
     if (result.status !== 200) return flash(problem(result));
     box.value = '';
     flash(`Sent. ${result.body.name} will see it the next time they open the game.`);
+    refreshPanel();
+  }
+
+  // Ready-made reasons for a warning, in the words the player reads. A tap puts one in the box, to send
+  // as it is or change.
+  const WARN_REASONS = [
+    ['Looking up answers', 'Looking up answers during a ranked Daily isn’t allowed. Ranked is for what you know.'],
+    ['Copying answers', 'Copying another player’s answers isn’t allowed in ranked.'],
+    ['Gaming the referee', 'Typing just a first name or a plain word so the referee fills in a rare answer for you isn’t allowed in ranked.'],
+  ];
+
+  // What a warning took back, for the panel: "skin:koi, badge:crown and 200 Flakes".
+  function tookText(took) {
+    if (!took) return '';
+    const all = [...(took.items || []), ...(took.flakes ? [`${num(took.flakes)} Flakes`] : [])];
+    return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0] || '';
+  }
+
+  // A quiet one isn't shown to the player, so the button and the box say what it is.
+  function quietChanged() {
+    const quiet = Boolean($('warnQuiet')?.checked);
+    if ($('warnGo')) $('warnGo').textContent = quiet ? 'Take back' : 'Send warning';
+    if ($('warnReason')) $('warnReason').placeholder = quiet ? 'Why, for your own records. They won’t see this.' : 'What they did. They’ll read this.';
+  }
+
+  async function sendWarning() {
+    const me = panel?.player;
+    if (!me) return;
+    const reason = $('warnReason').value.trim();
+    const items = [...document.querySelectorAll('#warnForm input[name="take"]:checked')].map((box) => box.value);
+    const typed = $('warnFlakes').disabled ? '' : $('warnFlakes').value.trim();
+    const flakes = typed ? Number(typed) : 0;
+    const quiet = $('warnQuiet').checked;
+    if (!reason) return flash(quiet ? 'Write a note saying why, for your own records.' : 'Write what the warning is for. They’ll read it.');
+    if (!Number.isInteger(flakes) || flakes < 0) return flash('Flakes is a whole number.');
+    const took = tookText({ items, flakes });
+    const question = quiet
+      ? took ? `Take back ${took} from ${me.name}? They won’t get a warning.` : `Save this note about ${me.name}? They won’t see it.`
+      : `Warn ${me.name}?${took ? ` This takes back ${took}.` : ''} They’ll see it the next time they open the game.`;
+    if (!confirm(question)) return;
+    const go = $('warnGo');
+    go.disabled = true;
+    const result = await post('/admin/warn', { id: me.id, reason, items, flakes, quiet });
+    go.disabled = false;
+    if (result.status !== 200) return flash(problem(result));
+    $('warnForm').reset();
+    quietChanged();
+    flash(quiet ? (took ? `Took back ${took} from ${result.body.name}.` : 'Saved the note.')
+      : `Warned ${result.body.name}.${took ? ` Took back ${took}.` : ''} They’ll see it the next time they open the game.`);
+    refreshPanel();
+  }
+
+  async function undoWarning(button) {
+    const me = panel?.player;
+    const warning = panel?.warnings.find((w) => w.id === Number(button.dataset.unwarn));
+    if (!me || !warning) return;
+    const took = tookText(warning.took);
+    const shown = !warning.quiet && !warning.seen_at;
+    if (!confirm(`Undo this ${warning.quiet ? 'note' : 'warning'}?${took ? ` ${me.name} gets back ${took}.` : ''}${shown ? ' It won’t show in their game.' : ''}`)) return;
+    button.disabled = true;
+    const result = await post('/admin/unwarn', { id: warning.id });
+    if (result.status !== 200) {
+      button.disabled = false;
+      return flash(problem(result));
+    }
+    flash(`Undone.${took ? ` ${result.body.name} has ${took} back.` : ''}`);
     refreshPanel();
   }
 
@@ -1360,11 +1496,24 @@
     else if (target('[data-score-day]')) changeScore(target('[data-score-day]'));
     else if (target('[data-appeal]')) answerAppeal(target('[data-appeal]'));
     else if (target('[data-thank]')) thank(target('[data-thank]'));
+    else if (target('[data-unwarn]')) undoWarning(target('[data-unwarn]'));
+    else if (target('[data-warn-reason]')) {
+      const box = $('warnReason');
+      box.value = WARN_REASONS[Number(target('[data-warn-reason]').dataset.warnReason)]?.[1] || box.value;
+      box.focus();
+    }
   });
   dialog.addEventListener('submit', (event) => {
+    if (event.target.id === 'warnForm') {
+      event.preventDefault();
+      sendWarning();
+    }
     if (event.target.id !== 'msgForm') return;
     event.preventDefault();
     sendMessage();
+  });
+  dialog.addEventListener('change', (event) => {
+    if (event.target.id === 'warnQuiet') quietChanged();
   });
   // Opening a run loads its prompts; which runs are open stays through a refresh.
   dialog.addEventListener('toggle', (event) => {

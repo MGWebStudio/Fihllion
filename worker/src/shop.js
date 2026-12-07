@@ -94,6 +94,7 @@ function lookOf(text) {
 // Pays every ranked Daily not paid yet (finished ones, and unfinished ones from past days, which
 // count on the board too), and gives the badges the player has earned. Founder, Bright Idea and
 // Golden Scales are checked every time; the leaderboard ones once a day, since they read more.
+// One the admin took back (the `taken` table, from a warning on the dashboard) isn't given again.
 async function sync(env, player, today, calendar) {
   const now = Date.now();
   const statements = [
@@ -101,24 +102,29 @@ async function sync(env, player, today, calendar) {
         SELECT player, 'run:' || day, CAST(ROUND(score * 1.0 / ?2) AS INTEGER) + CASE WHEN finished IS NOT NULL THEN ?3 ELSE 0 END, ?4
         FROM runs WHERE player = ?1 AND (finished IS NOT NULL OR day < ?5)`).bind(player.id, FLAKES_PER, FINISH_BONUS, now, today),
   ];
-  const award = (item) => env.DB.prepare("INSERT OR IGNORE INTO owned (player, item, how, at) VALUES (?1, ?2, 'earn', ?3)").bind(player.id, item, now);
+  const notTaken = (item) => `NOT EXISTS (SELECT 1 FROM taken WHERE player = ?1 AND item = '${item}')`;
+  const award = (item) => env.DB.prepare(`INSERT OR IGNORE INTO owned (player, item, how, at) SELECT ?1, ?2, 'earn', ?3
+      WHERE NOT EXISTS (SELECT 1 FROM taken WHERE player = ?1 AND item = ?2)`).bind(player.id, item, now);
   if (FOUNDERS.includes(player.id)) statements.push(award('badge:founder'));
   if (player.id === BRIGHT_IDEA) statements.push(award('badge:brightidea'));
   // Golden Scales: a One in a Fihllion answer found in a ranked Daily.
   statements.push(env.DB.prepare(`INSERT OR IGNORE INTO owned (player, item, how, at)
-      SELECT ?1, 'skin:goldenscales', 'earn', ?2 WHERE EXISTS (SELECT 1 FROM runs WHERE player = ?1 AND rounds LIKE '%"tier":5%')`).bind(player.id, now));
+      SELECT ?1, 'skin:goldenscales', 'earn', ?2 WHERE EXISTS (SELECT 1 FROM runs WHERE player = ?1 AND rounds LIKE '%"tier":5%')
+        AND ${notTaken('skin:goldenscales')}`).bind(player.id, now));
   if (player.shop_day !== today) {
     // Crown Trim: #1 on a day's board (ties count) once the day is over.
     statements.push(env.DB.prepare(`INSERT OR IGNORE INTO owned (player, item, how, at)
         SELECT ?1, 'badge:crown', 'earn', ?3 WHERE EXISTS (SELECT 1 FROM runs r WHERE r.player = ?1 AND r.day < ?2 AND r.score > 0
-          AND NOT EXISTS (SELECT 1 FROM runs o JOIN players p ON p.id = o.player WHERE o.day = r.day AND o.score > r.score AND ${ON_BOARD}))`)
+          AND NOT EXISTS (SELECT 1 FROM runs o JOIN players p ON p.id = o.player WHERE o.day = r.day AND o.score > r.score AND ${ON_BOARD}))
+          AND ${notTaken('badge:crown')}`)
       .bind(player.id, today, now));
     // Snowflake: a ranked Daily every day of December 2026, once December is over.
     const first = calendar.dayNumber(new Date(2026, 11, 1, 12));
     const last = calendar.dayNumber(new Date(2026, 11, 31, 12));
     if (today > last) {
       statements.push(env.DB.prepare(`INSERT OR IGNORE INTO owned (player, item, how, at)
-          SELECT ?1, 'badge:snowflake', 'earn', ?4 WHERE (SELECT COUNT(*) FROM runs WHERE player = ?1 AND day BETWEEN ?2 AND ?3) = ?3 - ?2 + 1`)
+          SELECT ?1, 'badge:snowflake', 'earn', ?4 WHERE (SELECT COUNT(*) FROM runs WHERE player = ?1 AND day BETWEEN ?2 AND ?3) = ?3 - ?2 + 1
+            AND ${notTaken('badge:snowflake')}`)
         .bind(player.id, first, last, now));
     }
     statements.push(env.DB.prepare('UPDATE players SET shop_day = ?2 WHERE id = ?1').bind(player.id, today));
@@ -210,7 +216,7 @@ export async function card(env, data) {
   const player = await env.DB.prepare(`SELECT p.id, p.name, p.look FROM players p WHERE p.id = ?1 AND ${ON_BOARD}`).bind(id).first();
   if (!player) return { error: 'unknown' };
   const counts = '(finished IS NOT NULL OR day < ?2)';
-  const [runs, place, badges] = await env.DB.batch([
+  const [runs, place, badges, taken] = await env.DB.batch([
     env.DB.prepare(`SELECT day, score, rounds FROM runs WHERE player = ?1 AND ${counts} ORDER BY day`).bind(id, today),
     // Their best finish on a day's board, and on a day that's over (for the Crown Trim badge).
     env.DB.prepare(`SELECT MIN(place) AS best, MIN(CASE WHEN day < ?2 AND score > 0 THEN place END) AS done FROM (
@@ -218,13 +224,16 @@ export async function card(env, data) {
           WHERE o.day = r.day AND o.score > r.score AND ${ON_BOARD} AND (o.finished IS NOT NULL OR o.day < ?2)) AS place
         FROM runs r WHERE r.player = ?1 AND (r.finished IS NOT NULL OR r.day < ?2))`).bind(id, today),
     env.DB.prepare("SELECT item FROM owned WHERE player = ?1 AND item LIKE 'badge:%' ORDER BY at").bind(id),
+    env.DB.prepare("SELECT item FROM taken WHERE player = ?1 AND item LIKE 'badge:%'").bind(id),
   ]);
   // Badges already given, plus the ones the card can tell are earned before the player next opens
-  // the shop (which gives them for good).
-  const earned = new Set(badges.results.map((row) => row.item.slice('badge:'.length)));
+  // the shop (which gives them for good), less any the admin took back.
+  const has = new Set(badges.results.map((row) => row.item));
+  const earned = new Set([...has].map((item) => item.slice('badge:'.length)));
   if (FOUNDERS.includes(id)) earned.add('founder');
   if (id === BRIGHT_IDEA) earned.add('brightidea');
   if (place.results[0]?.done === 1) earned.add('crown');
+  for (const row of taken.results) if (!has.has(row.item)) earned.delete(row.item.slice('badge:'.length));
   const rows = runs.results;
   const scores = rows.map((row) => row.score);
   let gems = 0;

@@ -28,6 +28,20 @@ const SLOT_HINTS = {
 // Boats, the tank and seas are drawn in cosmetics-more.js; everything else in cosmetics.js.
 const MORE = { boat: BOATS, bowl: TANKS, sea: SEAS };
 const infoFor = (slot, id) => (MORE[slot] ? MORE[slot].find((item) => item.id === id) || null : artFor(slot, id));
+
+// An item said in a sentence, from its key: 'skin:koi' -> "the Koi fish skin". For warnings that
+// say what the admin took back.
+const SLOT_ONE = {
+  skin: 'fish skin', hat: 'hat', face: 'face item', buddy: 'buddy', anchor: 'anchor', bubbles: 'bubble trail',
+  board: 'answer board', decor: 'bowl decoration', boat: 'boat', bowl: 'bowl', sea: 'sea theme',
+  name: 'name color', card: 'card background', title: 'title', badge: 'badge',
+};
+export function itemName(key) {
+  const [slot, id] = String(key).split(':');
+  const name = infoFor(slot, id)?.name || id;
+  return SLOT_ONE[slot] ? `the ${name} ${SLOT_ONE[slot]}` : `the ${name}`;
+}
+
 function artCanvas(slot, id, look) {
   const christmas = Boolean(deps.seasonHat);
   if (slot === 'boat') return boatScene({ boatId: id, tankId: look.bowl || null, christmas });

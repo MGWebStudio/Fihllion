@@ -19,6 +19,9 @@
 //   POST /ranked/read      {"key", "ids": [3, 4]}                -> {"read": 2}, the admin's messages the game has shown
 //   Every /ranked/status also has "messages": [{"id", "text", "at"}], the admin's messages this player
 //   hasn't seen yet (sent from the dashboard's player panel), banned or not.
+//   POST /ranked/understood {"key", "ids": [3]}                -> {"understood": 1}, warnings the player tapped I understand on
+//   Every /ranked/status also has "warnings": [{"id", "reason", "took": {"items", "flakes"}|null, "at", "number"}], the
+//   admin's warnings not understood yet, banned or not; "number" counts them (their 2nd warning is 2).
 //   A banned player's /ranked/status is {"banned": true, "name", "appeal", "until"} ("until": when a timed ban
 //   ends, or null), and everything else is {"error": "banned"}. Once the appeal is answered, "appeal" is
 //   {"state": "yes"|"no", "at"}, with "reply" when the admin lifted it with a note.
@@ -63,14 +66,17 @@ export async function ranked(action, text, env, reply, json, { relayed = false }
     // their key, so the appeal is theirs and its answer reaches them.
     if (player.banned) {
       if (action === 'status') {
-        return json({ banned: true, name: player.name, appeal: appealFor(player), until: player.banned_until || null, messages: await unseenMessages(env, player) });
+        return json({ banned: true, name: player.name, appeal: appealFor(player), until: player.banned_until || null,
+          messages: await unseenMessages(env, player), warnings: await openWarnings(env, player) });
       }
       if (action === 'appeal') return json(await appeal(env, player, data));
       if (action === 'read') return json(await readMessages(env, player, data));
+      if (action === 'understood') return json(await understood(env, player, data));
       return json({ error: 'banned' });
     }
     if (action === 'appeal') return json({ error: 'not-banned' });
     if (action === 'read') return json(await readMessages(env, player, data));
+    if (action === 'understood') return json(await understood(env, player, data));
     if (action === 'rename') return json(await rename(env, player, data));
     if (action === 'request') return json(await requestName(env, player, data));
     if (action === 'status') return json(await status(env, player));
@@ -375,8 +381,37 @@ async function status(env, player) {
     request: requestFor(player),
     appeal: appealFor(player), // a lifted ban says so once
     messages: await unseenMessages(env, player),
+    warnings: await openWarnings(env, player),
     gift: shopOpen(env) ? await openGift(env, player) : null, // items the admin offered, to keep one (shop.js)
   };
+}
+
+// Warnings from the admin ------------------------------------------------------------------
+// Sent from the dashboard's player panel (warnPlayer in dashboard.js), maybe with items and Flakes
+// taken back. The game shows the ones not understood yet when it opens, oldest first, until the
+// player taps I understand. Quiet ones and undone ones never show. "number" is which warning it is
+// for this player, counting only ones they're shown and the admin didn't undo.
+
+async function openWarnings(env, player) {
+  try {
+    const { results } = await env.DB.prepare(`SELECT w.id, w.reason, w.took, w.at,
+        (SELECT COUNT(*) FROM warnings o WHERE o.player = w.player AND o.quiet = 0 AND o.undone_at IS NULL AND o.at <= w.at) AS number
+      FROM warnings w WHERE w.player = ?1 AND w.seen_at IS NULL AND w.undone_at IS NULL AND w.quiet = 0 ORDER BY w.at LIMIT ?2`)
+      .bind(player.id, MESSAGES_AT_ONCE).all();
+    return results.map((row) => ({ ...row, took: row.took ? parseJSON(row.took) : null }));
+  } catch (error) {
+    // Never worth breaking the status over (a database without migration 0021, say).
+    console.log('WARNINGS', error.message);
+    return [];
+  }
+}
+
+async function understood(env, player, data) {
+  const ids = Array.isArray(data.ids) ? [...new Set(data.ids.filter(Number.isInteger))].slice(0, MESSAGES_AT_ONCE) : [];
+  if (!ids.length) return { understood: 0 };
+  const result = await env.DB.prepare(`UPDATE warnings SET seen_at = ?2 WHERE player = ?1 AND seen_at IS NULL
+      AND id IN (${ids.map((_, i) => `?${i + 3}`).join(', ')})`).bind(player.id, Date.now(), ...ids).run();
+  return { understood: result.meta?.changes ?? 0 };
 }
 
 // Messages from the admin -----------------------------------------------------------------

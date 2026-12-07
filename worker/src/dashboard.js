@@ -21,6 +21,10 @@
 //   POST /admin/score  {"id": 12, "day": 22, "score": 260} -> a run's score changed by hand (the first score is kept)
 //   POST /admin/thank  {"feedback": 31} -> {"name", "first", "flakes"}: that feedback's player thanked, once per
 //                      feedback: the Message in a Bottle badge the first time, THANKS_FLAKES each time, and a note in their game
+//   POST /admin/warn   {"id": 12, "reason": "...", "items"?: ["skin:koi"], "flakes"?: 200, "quiet"?: true} -> {"name", "id"}:
+//                      a warning their game shows until they tap I understand, taking back those items and Flakes
+//                      with it; a quiet one only takes them back and keeps the reason as a note (warnPlayer)
+//   POST /admin/unwarn {"id": 7} -> {"name", "seen", "quiet"}: a warning undone, and what it took given back
 //
 // The password is the secret ADMIN_KEY, which only the admin sets (README, "Dashboard"); with no
 // ADMIN_KEY the data stays locked. After MAX_TRIES wrong passwords in an hour, every try is turned
@@ -40,6 +44,8 @@ const RUNS_SHOWN = 60; // a player's runs in the panel, newest first
 const SCORE_MAX = PROMPTS_PER_DIVE * Math.max(...TIERS.map((tier) => tier.pts));
 const THANKS_FLAKES = 100; // for each piece of feedback the admin thanks
 const THANKS_BADGE = 'badge:bottle';
+const TAKE_ITEMS_MAX = 60; // items taken back with one warning
+const ITEM_KEY = /^[a-z]+:[a-z0-9]{1,30}$/; // 'skin:koi', and keys of items that may not be in the shop any more
 
 const PRIVATE = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
 
@@ -48,7 +54,9 @@ export async function dashboard(request, env, url) {
   if (path === '/admin' && request.method === 'GET') return page();
   const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...PRIVATE, 'Content-Type': 'application/json' } });
   if (!['/admin/data', '/admin/anon', '/admin/name', '/admin/referee', '/admin/appeal', '/admin/ban', '/admin/unban',
-    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score', '/admin/thank'].includes(path)) return new Response('Not found', { status: 404, headers: PRIVATE });
+    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score', '/admin/thank', '/admin/warn', '/admin/unwarn'].includes(path)) {
+    return new Response('Not found', { status: 404, headers: PRIVATE });
+  }
 
   const access = await checkPassword(request, env);
   if (access === 'unset') return json(503, { error: 'unset' });
@@ -92,6 +100,22 @@ export async function dashboard(request, env, url) {
     const data = parseJSON(await request.text()) || {};
     if (!Number.isInteger(data.feedback)) return json(400, { error: 'Wrong shape' });
     const result = await thankFeedback(env, data.feedback);
+    return json(result.error ? 400 : 200, result);
+  }
+  if (path === '/admin/warn' && request.method === 'POST') {
+    const data = parseJSON(await request.text()) || {};
+    const items = data.items ?? [];
+    const flakes = data.flakes ?? 0;
+    if (!Number.isInteger(data.id) || typeof data.reason !== 'string' || !Array.isArray(items) || items.length > TAKE_ITEMS_MAX
+      || !items.every((item) => typeof item === 'string' && ITEM_KEY.test(item))
+      || !Number.isInteger(flakes) || flakes < 0 || (data.quiet !== undefined && typeof data.quiet !== 'boolean')) return json(400, { error: 'Wrong shape' });
+    const result = await warnPlayer(env, { id: data.id, reason: data.reason, items: [...new Set(items)], flakes, quiet: Boolean(data.quiet) });
+    return json(result.error ? 400 : 200, result);
+  }
+  if (path === '/admin/unwarn' && request.method === 'POST') {
+    const data = parseJSON(await request.text()) || {};
+    if (!Number.isInteger(data.id)) return json(400, { error: 'Wrong shape' });
+    const result = await undoWarning(env, data.id);
     return json(result.error ? 400 : 200, result);
   }
   if (path === '/admin/name' && request.method === 'POST') {
@@ -274,7 +298,7 @@ async function playerPanel(env, data) {
     banned_until, paused, rename_offer, name_request, name_request_no, appeal, appeal_at, appeal_state, appeal_reply, look`);
   if (error) return { error, close };
   const db = env.DB;
-  const [runs, messages, feedback, flakes, owned] = await db.batch([
+  const [runs, messages, feedback, flakes, owned, warnings] = await db.batch([
     // Each run's place among the players on that day's board, counting this player as if they're on it.
     db.prepare(`SELECT r.day, r.score, r.score_was, r.flags, r.finished, r.rounds,
         (SELECT COUNT(*) FROM runs o JOIN players p ON p.id = o.player WHERE o.day = r.day AND o.player != r.player AND ${ON_BOARD} AND o.score > r.score) + 1 AS place,
@@ -285,6 +309,7 @@ async function playerPanel(env, data) {
     // The shop (shop.js): their Flakes and what they have.
     db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM flakes WHERE player = ?1').bind(player.id),
     db.prepare('SELECT item, how FROM owned WHERE player = ?1 ORDER BY at').bind(player.id),
+    db.prepare('SELECT id, reason, took, quiet, at, seen_at, undone_at FROM warnings WHERE player = ?1 ORDER BY at DESC LIMIT 30').bind(player.id),
   ]);
   const rows = (result) => result.results || [];
   const list = rows(runs).map((run) => ({ ...run, rounds: parseJSON(run.rounds) || [] }));
@@ -306,7 +331,91 @@ async function playerPanel(env, data) {
     messages: rows(messages),
     feedback: rows(feedback),
     shop: { flakes: rows(flakes)[0]?.n ?? 0, owned: rows(owned), look: parseJSON(player.look) || {} },
+    warnings: rows(warnings).map((row) => ({ ...row, quiet: Boolean(row.quiet), took: row.took ? parseJSON(row.took) : null })),
   };
+}
+
+// A warning, and whatever's taken back with it, in one go so it all happens or none of it does.
+// The game shows the reason until they tap I understand, with what was taken; a quiet one isn't
+// shown, so it's a note for the admin. Taken items come off the look, and they can buy a taken item
+// again but the Flakes it cost stay spent. An earned badge stays gone even though the shop would
+// give it again (the `taken` row, checked in shop.js). Flakes can't go below none.
+async function warnPlayer(env, { id, reason, items, flakes, quiet }) {
+  const clean = reason.trim().slice(0, MESSAGE_MAX);
+  if (!clean) return { error: quiet ? 'Write a note saying why, for your own records.' : 'Write what the warning is for. They’ll read it.' };
+  const { found, error } = await findPlayer(env, { id }, 'id, name, look');
+  if (error) return { error };
+  const db = env.DB;
+  const [ownedRows, balanceRow] = await db.batch([
+    db.prepare('SELECT item, how, at FROM owned WHERE player = ?1').bind(found.id),
+    db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM flakes WHERE player = ?1').bind(found.id),
+  ]);
+  const owned = new Map(ownedRows.results.map((row) => [row.item, row]));
+  const missing = items.filter((item) => !owned.has(item));
+  if (missing.length) return { error: `${found.name} doesn’t have ${missing.join(', ')} any more. Refresh and look again.` };
+  const balance = Math.max(0, balanceRow.results[0].n);
+  if (flakes > balance) return { error: `${found.name} only has ${balance} Flakes, so you can take up to ${balance}.` };
+  const now = Date.now();
+  const took = items.length || flakes ? JSON.stringify({ items, flakes }) : null;
+  // The new warning's id, inside the same batch (player and time pick it out).
+  const warning = '(SELECT id FROM warnings WHERE player = ?1 AND at = ?2 ORDER BY id DESC LIMIT 1)';
+  const statements = [
+    db.prepare('INSERT INTO warnings (player, reason, took, quiet, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(found.id, clean, took, quiet ? 1 : 0, now),
+  ];
+  for (const item of items) {
+    const row = owned.get(item);
+    statements.push(
+      db.prepare(`INSERT OR REPLACE INTO taken (player, item, how, had_at, warning, at) VALUES (?1, ?3, ?4, ?5, ${warning}, ?2)`).bind(found.id, now, item, row.how, row.at),
+      db.prepare('DELETE FROM owned WHERE player = ?1 AND item = ?2').bind(found.id, item),
+    );
+    if (row.how === 'buy') {
+      statements.push(db.prepare(`UPDATE flakes SET why = 'taken:' || ${warning} || ':' || ?3 WHERE player = ?1 AND why = 'buy:' || ?3`).bind(found.id, now, item));
+    }
+  }
+  if (flakes) {
+    statements.push(db.prepare(`INSERT INTO flakes (player, why, amount, at) VALUES (?1, 'take:' || ${warning}, ?3, ?2)`).bind(found.id, now, -flakes));
+  }
+  const look = parseJSON(found.look || '{}') || {};
+  const wearing = Object.keys(look).filter((slot) => items.includes(`${slot}:${look[slot]}`));
+  if (wearing.length) {
+    for (const slot of wearing) delete look[slot];
+    statements.push(db.prepare('UPDATE players SET look = ?2 WHERE id = ?1').bind(found.id, JSON.stringify(look)));
+  }
+  await db.batch(statements);
+  const made = await db.prepare(`SELECT id FROM warnings WHERE player = ?1 AND at = ?2 ORDER BY id DESC LIMIT 1`).bind(found.id, now).first();
+  return { name: found.name, id: made?.id ?? null, quiet };
+}
+
+// Undoing a warning: whatever it took comes back, and if they haven't seen it yet it never shows.
+// An item they've got again since (bought it again, say) stays as it is, and the Flakes the first
+// one cost come back instead, so they haven't paid twice.
+async function undoWarning(env, id) {
+  const db = env.DB;
+  const row = await db.prepare('SELECT w.player, w.quiet, w.seen_at, w.undone_at, p.name FROM warnings w JOIN players p ON p.id = w.player WHERE w.id = ?1')
+    .bind(id).first();
+  if (!row) return { error: 'That warning isn’t there any more. Refresh and look again.' };
+  if (row.undone_at) return { error: 'That warning is already undone.' };
+  const [takenRows, ownedRows] = await db.batch([
+    db.prepare('SELECT item, how, had_at FROM taken WHERE player = ?1 AND warning = ?2').bind(row.player, id),
+    db.prepare('SELECT item FROM owned WHERE player = ?1').bind(row.player),
+  ]);
+  const has = new Set(ownedRows.results.map((each) => each.item));
+  const statements = [
+    db.prepare('UPDATE warnings SET undone_at = ?2 WHERE id = ?1 AND undone_at IS NULL').bind(id, Date.now()),
+    db.prepare('DELETE FROM flakes WHERE player = ?1 AND why = ?2').bind(row.player, `take:${id}`),
+  ];
+  for (const each of takenRows.results) {
+    const spent = `taken:${id}:${each.item}`;
+    statements.push(db.prepare('DELETE FROM taken WHERE player = ?1 AND item = ?2 AND warning = ?3').bind(row.player, each.item, id));
+    if (has.has(each.item)) {
+      if (each.how === 'buy') statements.push(db.prepare('DELETE FROM flakes WHERE player = ?1 AND why = ?2').bind(row.player, spent));
+      continue;
+    }
+    statements.push(db.prepare('INSERT OR IGNORE INTO owned (player, item, how, at) VALUES (?1, ?2, ?3, ?4)').bind(row.player, each.item, each.how, each.had_at));
+    if (each.how === 'buy') statements.push(db.prepare('UPDATE OR IGNORE flakes SET why = ?3 WHERE player = ?1 AND why = ?2').bind(row.player, spent, `buy:${each.item}`));
+  }
+  await db.batch(statements);
+  return { name: row.name, seen: Boolean(row.seen_at), quiet: Boolean(row.quiet) };
 }
 
 // A message for one player, shown once in their game the next time it opens (ranked.js, "messages").

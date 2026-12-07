@@ -4,3 +4,5 @@ Thumbs.db
 .wrangler/
 # Local server settings and secrets (wrangler dev). Never commit.
 .dev.vars
+# The re-check's results (worker/recheck.mjs) hold players' typed answers. Never commit.
+.recheck/

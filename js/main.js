@@ -18,7 +18,7 @@ import { NOTE } from './note.js';
 import { voiceSupported, listen, stopListening, isListening } from './voice.js';
 import { drawLogo, paintIcon, iconURL, goldfish } from './sprites.js';
 import {
-  initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless, openGift,
+  initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless, openGift, itemName,
 } from './shop-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1564,7 +1564,7 @@ async function checkRanked() {
     const status = await ranked.status();
     if (!status || status.error) return null;
     if (status.banned) {
-      G.rankedStatus = { banned: true, appeal: status.appeal || null, until: status.until || null, messages: messagesIn(status) };
+      G.rankedStatus = { banned: true, appeal: status.appeal || null, until: status.until || null, messages: messagesIn(status), warnings: warningsIn(status) };
       store.set('ranked.banned', status.until || true);
       return G.rankedStatus;
     }
@@ -1574,7 +1574,7 @@ async function checkRanked() {
     ranked.syncName(status.name);
     if (before && status.name && before !== status.name) notice(`Your name on the leaderboard is ${status.name} now.`);
     G.rankedStatus = { paused: Boolean(status.paused), rename: status.rename || null, nameCheck: Boolean(status.nameCheck), request: status.request || null,
-      messages: messagesIn(status), gift: status.gift || null };
+      messages: messagesIn(status), warnings: warningsIn(status), gift: status.gift || null };
     // A name request the admin turned down is said once. An approved one shows up as the new name above.
     const request = status.request;
     if (request?.state === 'no' && store.get('ranked.requestSaid') !== request.name) {
@@ -1910,6 +1910,50 @@ function sayMessages(status, then) {
     </div>`);
   $('messagesDone').addEventListener('click', () => {
     audio.click();
+    closeSheet();
+    then?.();
+  });
+  return true;
+}
+
+// Warnings the admin sent this player from the dashboard, with anything taken back along with them:
+// all the new ones in one sheet, oldest first, before anything else when the game opens. Unlike a
+// message, one only counts as seen when they tap I understand, so closing the sheet another way
+// shows it again next time. `then` runs after I understand. Says whether it opened.
+const warningsIn = (status) => (Array.isArray(status.warnings) ? status.warnings : [])
+  .filter((warning) => Number.isInteger(warning?.id) && typeof warning.reason === 'string' && warning.reason);
+
+const ORDINALS = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+function tookLine(took) {
+  const items = Array.isArray(took?.items) ? took.items.filter((key) => typeof key === 'string').map(itemName) : [];
+  const flakes = Number.isInteger(took?.flakes) && took.flakes > 0 ? [`${took.flakes.toLocaleString('en-US')} Flakes`] : [];
+  const all = [...items, ...flakes];
+  if (!all.length) return '';
+  const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+  return `Taken back: ${list}.`;
+}
+
+function sayWarnings(status, then) {
+  const warnings = status?.warnings || [];
+  if (!warnings.length) return false;
+  status.warnings = [];
+  openSheet(warnings.length === 1 ? 'A warning from Fihllion' : 'Warnings from Fihllion', `<div class="note">
+      ${warnings.map((warning) => {
+        const took = tookLine(warning.took);
+        const which = Number.isInteger(warning.number) && ORDINALS[warning.number] ? `Your ${ORDINALS[warning.number]} warning` : 'Warning';
+        return `<div class="dm dm-warning">
+          <p class="dm-text">${esc(warning.reason)}</p>
+          ${took ? `<p class="dm-took">${esc(took)}</p>` : ''}
+          <p class="dm-when">${which}${Number.isFinite(warning.at) ? ` · ${esc(sentAt(warning.at))}` : ''}</p>
+        </div>`;
+      }).join('')}
+      <button id="warningsDone" class="btn btn-primary btn-big announce-go" type="button">I understand</button>
+    </div>`);
+  $('warningsDone').addEventListener('click', () => {
+    audio.click();
+    ranked.understood(warnings.map((warning) => warning.id)).catch(() => {}); // not marked: they show again next time
+    // Anything taken back comes off this device too.
+    if (warnings.some((warning) => warning.took)) refreshShop();
     closeSheet();
     then?.();
   });
@@ -2563,8 +2607,8 @@ async function boot() {
   // admin offered a change, or requires one, is asked too; an offer asks once a day.
   // Otherwise a gift from the admin to pick from (shop-ui.js), until they pick; then the note in
   // js/note.js pops up once, and after that an open poll the player hasn't seen.
-  // An appeal lifted with a note from the admin goes before all of those, and messages from the admin
-  // before everything; whatever was due opens after them.
+  // An appeal lifted with a note from the admin goes before all of those, messages from the admin
+  // before that, and warnings from the admin before everything; whatever was due opens after them.
   checkRanked().then((status) => {
     if (G.phase === 'title') refreshTitle();
     // Flakes and the look, which another device may have changed.
@@ -2582,7 +2626,11 @@ async function boot() {
       else if (status?.gift && openGift(status.gift)) status.gift = null;
       else if (!showNote()) askPoll();
     };
-    if (!sayMessages(status, next)) next();
+    const afterWarnings = () => {
+      if (G.phase !== 'title' || el.sheet.open) return;
+      if (!sayMessages(status, next)) next();
+    };
+    if (!sayWarnings(status, afterWarnings)) afterWarnings();
   });
   requestAnimationFrame(tick);
   document.fonts?.ready.then(() => { world.captionLayout = null; });

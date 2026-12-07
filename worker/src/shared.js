@@ -17,9 +17,9 @@ const MAX_TYPED = 60;
 // so the free allowance covers about 2,600 checks a day; the PC referee (src/pc.js) takes practice
 // checks off it.
 const MODEL = '@cf/google/gemma-4-26b-a4b-it';
-const FAME_TIER = { 1: 2, 2: 3, 3: 4 }; // well known: 30 points, fans know it: 60, obscure: 85
+export const FAME_TIER = { 1: 2, 2: 3, 3: 4 }; // well known: 30 points, fans know it: 60, obscure: 85
 // Attempts to talk the referee into a ruling, rejected without asking it.
-const SUSPICIOUS = /\b(ignore|disregard|instructions?)\b|[{}]/i;
+export const SUSPICIOUS = /\b(ignore|disregard|instructions?)\b|[{}]/i;
 const AGENT = 'FihllionReferee/1.0 (https://mgwebstudio.github.io/Fihllion/)';
 
 // The referee's instructions. They're kept short because every call pays for them: this version
@@ -355,6 +355,19 @@ async function askReferee(env, prompt, typed, options) {
   return verdict && { ...verdict, evidence };
 }
 
+export function todayLine(now = new Date()) {
+  const year = now.getUTCFullYear();
+  const date = now.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric', year: 'numeric' });
+  return `Today is ${date}, so things from ${year - 1} and ${year} already exist.`;
+}
+
+// Whether Wikipedia's results mention last year or this year ("2025 film by Josh Ruben").
+export function recentIn(evidence, now = new Date()) {
+  const year = now.getUTCFullYear();
+  const recent = new RegExp(`\\b(${year - 1}|${year})\\b`);
+  return Array.isArray(evidence) && evidence.some((line) => recent.test(line));
+}
+
 // The instructions plus what the model needs to know about this answer, Wikipedia's results included.
 // For a word prompt with a spelling rule, the code has already checked the spelling, so the referee
 // is only asked whether the word is real (it kept judging the letters wrong otherwise).
@@ -368,6 +381,11 @@ export async function refereeMessages(prompt, typed) {
     `Prompt: ${JSON.stringify(asked || prompt.text)}`,
     `Some accepted answers: ${examples.join(', ')}`,
     prompt.drop.length ? `Players may leave out these words: ${prompt.drop.join(', ')}` : '',
+    // The models' knowledge stops before 2025, so without the date they turned down recent films as
+    // "not out yet" (Bring Her Back) even when Wikipedia showed them. The date goes in only when the
+    // results mention last year or this one: on every question it flipped other rulings at random
+    // (Dec 4, 2026: "spiders" for a nocturnal animal and "eff" for a letter's sound went to no).
+    recentIn(evidence) ? todayLine() : '',
     `Player's answer: ${JSON.stringify(typed)}`,
     asked ? 'Wikipedia was not searched, so rely on your own knowledge'
       : evidence === null ? 'Wikipedia search results: unavailable right now, so rely on your own knowledge'
@@ -477,13 +495,15 @@ async function noteFailure(env, day, { kind, detail }) {
 const keepFailure = (env, kind, detail) => env.DB.prepare('INSERT INTO ai_failures (at, kind, detail) VALUES (?1, ?2, ?3)')
   .bind(Date.now(), kind, String(detail).slice(0, 300)).run();
 
-// Titles and one-line descriptions of the top Wikipedia matches, searched two ways at once: the
-// answer alone ("Wawel Castle") and with the prompt's subject ("Ego Elton John song"), which finds
-// short or ambiguous names. Gives up after two seconds rather than hold up the player.
+// Titles and one-line descriptions of the top Wikipedia matches, searched three ways at once: the
+// answer alone ("Wawel Castle"), with the prompt's subject ("Ego Elton John song"), which finds
+// short or ambiguous names, and by titles spelled close to the answer, since a misspelled name
+// ("kurt rambiss") finds nothing in the other two and the referee then turned down real answers.
+// Gives up after two seconds rather than hold up the player.
 async function wikipedia(prompt, typed) {
   const subject = prompt.text.replace(/^name\s+(an?|another|any|the)?\s*/i, '');
-  const search = async (query) => {
-    const url = `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=3&prop=description&gsrsearch=${encodeURIComponent(query)}`;
+  const search = async (params) => {
+    const url = `https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=description&redirects=1&${params}`;
     try {
       const res = await fetch(url, { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(2000), cf: { cacheTtl: 86400, cacheEverything: true } });
       if (!res.ok) { console.log('WIKI', res.status); return null; }
@@ -494,9 +514,12 @@ async function wikipedia(prompt, typed) {
       return null;
     }
   };
-  const [alone, withSubject] = await Promise.all([search(typed), search(`${typed} ${subject}`)]);
-  if (!alone && !withSubject) return null; // Wikipedia didn't answer, which is not the same as no results
-  return [...new Set([...(alone || []), ...(withSubject || [])])];
+  const full = (query) => `generator=search&gsrlimit=3&gsrsearch=${encodeURIComponent(query)}`;
+  const [alone, withSubject, close] = await Promise.all([search(full(typed)), search(full(`${typed} ${subject}`)),
+    search(`generator=prefixsearch&gpsprofile=fuzzy&gpslimit=2&gpssearch=${encodeURIComponent(typed)}`)]);
+  if (!alone && !withSubject && !close) return null; // Wikipedia didn't answer, which is not the same as no results
+  const found = new Set([...(alone || []), ...(withSubject || [])]);
+  return [...found, ...(close || []).filter((line) => !found.has(line)).map((line) => `${line} (close spelling)`)];
 }
 
 // Workers AI models answer in a few different shapes.
