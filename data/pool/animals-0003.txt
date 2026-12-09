@@ -1,0 +1,7 @@
+? Name an animal that's mostly white
+10: Polar bear|Polar bear cub, Arctic fox, Snowy owl, Swan|Mute swan|Trumpeter swan, Sheep|Lamb, Rabbit|White rabbit|Bunny, Beluga whale|Beluga
+15: White tiger
+30: Arctic hare, Snowshoe hare, Mountain goat, Egret|Great egret|Snowy egret, Dove|White dove, Snow goose, Seagull|Gull, Pelican|American white pelican, Cockatoo|Sulphur-crested cockatoo|Umbrella cockatoo, Arctic wolf|White wolf, Harp seal pup|Harp seal|Baby seal|Seal pup, Samoyed, Great Pyrenees, Maltese, Bichon frise|Bichon, Pekin duck|White duck|Aflac duck, Chicken|Leghorn|White chicken, Mouse|White mouse|Lab mouse, Rat|White rat|Lab rat, Snow leopard, Ermine|Stoat
+60: Albatross|Wandering albatross, Whooping crane, Ibis|American white ibis, White stork|Stork, Great white heron, Dall sheep, Rock ptarmigan|Ptarmigan|Willow ptarmigan, Arctic tern, Kittiwake, Northern gannet|Gannet, White peacock|White peafowl, White lion, West Highland terrier|Westie, American Eskimo dog, Axolotl, Cabbage white|Cabbage butterfly|Small white, Lipizzaner, Short-tailed weasel
+85: Olm, Kuvasz, Komondor, Akbash, Coton de Tulear, Japanese spitz, Snow bunting, Ivory gull, Peary caribou, Royal spoonbill, White tern|Fairy tern, Collared lemming, Ghost bat, Saanen goat, White ermine moth
+100: Spirit bear|Kermode bear :: A black bear born with white fur because of a rare gene. It lives almost only in the rainforests of British Columbia.

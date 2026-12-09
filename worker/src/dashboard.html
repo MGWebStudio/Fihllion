@@ -331,6 +331,7 @@
   .act-block .line { margin: 0; }
   .act-block .note { margin-top: 6px; }
   .msg-go { display: flex; justify-content: flex-end; margin-top: 6px; }
+  .give-code { margin: 12px 0 0; font: 44px/1 var(--display); letter-spacing: 0.16em; color: var(--gilt); user-select: all; }
   .msg-go .small-btn { min-height: 44px; padding: 6px 18px; }
   .msgs { margin-top: 14px; }
   .msgs li { display: block; }
@@ -1059,7 +1060,7 @@
     const mine = ticket;
     const result = await post('/admin/player', { id });
     if (mine !== ticket || !panel || panel.player.id !== id || result.status !== 200) return;
-    panel = { ...result.body, prompts: { ...panel.prompts, ...result.body.prompts }, openDays: panel.openDays, loading: panel.loading, failed: panel.failed };
+    panel = { ...result.body, prompts: { ...panel.prompts, ...result.body.prompts }, openDays: panel.openDays, loading: panel.loading, failed: panel.failed, code: panel.code };
     renderPanel();
   }
 
@@ -1224,6 +1225,14 @@
       }).join('')}</ul>` : '';
     const strikes = warnings.filter((w) => !w.quiet && !w.undone_at).length;
 
+    // A code for a player whose browser forgot them. It stays on the panel until it's closed.
+    const code = p.code && p.code.expires > Date.now()
+      ? `<p class="give-code" aria-label="Code for ${esc(me.name)}">${esc(p.code.code)}</p>
+        <p class="note">Works once, until ${esc(dateTime(p.code.expires))}. They type it in the Shop (My stuff, then Type a code), or under the name box before a ranked Daily. That device becomes ${esc(me.name)}, with everything on it.</p>`
+      : '';
+    const recover = `<p class="line">If their browser forgot them and they started over with a new name, give them a code to get this one back.</p>
+        <div class="act"><button type="button" class="small-btn" data-give-code>${p.code ? 'Give a new code' : 'Give a code'}</button></div>${code}`;
+
     $('panelBody').innerHTML = `
       ${tags || strikes ? `<div class="panel-tags">${tags}${strikes ? `<span class="tag bad">${strikes} ${strikes === 1 ? 'warning' : 'warnings'}</span>` : ''}</div>` : ''}
       <section><h3>Answers<small>${p.runs.length ? `${num(p.runs.length)} ranked ${p.runs.length === 1 ? 'run' : 'runs'}` : ''}</small></h3><div class="card">${runs}</div></section>
@@ -1231,6 +1240,7 @@
       <section><h3>Warn or take back${strikes ? `<small>${strikes} ${strikes === 1 ? 'warning' : 'warnings'} so far</small>` : ''}</h3><div class="card">${warnForm}${warned}</div></section>
       <section><h3>Message</h3><div class="card">${message}</div></section>
       <section><h3>Ban, pause, name</h3><div class="card"><div class="act-block">${ban}</div><div class="act-block">${pause}</div>${name}</div></section>
+      <section><h3>Lost their name?</h3><div class="card">${recover}</div></section>
       ${appeal}
       ${feedback}`;
     if (!fresh) {
@@ -1348,6 +1358,20 @@
     const ends = body.until ? `until ${dateTime(body.until)}` : 'until you lift it';
     flash((body.already ? `${body.name}’s ban lasts ${ends} now.` : `${body.name} is banned ${ends}. They’ll see it next time they open the game.`) + offBoard(body));
     changed();
+  }
+
+  // A new code replaces the last one. The player panel keeps showing it until it's closed.
+  async function giveCode(button) {
+    const me = panel?.player;
+    if (!me) return;
+    if (panel.code && !confirm(`Make a new code for ${me.name}? The one showing stops working.`)) return;
+    button.disabled = true;
+    const result = await post('/admin/code', { id: me.id });
+    button.disabled = false;
+    if (result.status !== 200) return flash(problem(result));
+    if (panel?.player.id !== me.id) return;
+    panel.code = { code: result.body.code, expires: result.body.expires };
+    renderPanel();
   }
 
   async function setPause(button) {
@@ -1492,6 +1516,7 @@
     if (target('[data-panel-ban]')) panelBan(target('[data-panel-ban]'));
     else if (target('[data-unban]')) unban(target('[data-unban]'));
     else if (target('[data-pause]')) setPause(target('[data-pause]'));
+    else if (target('[data-give-code]')) giveCode(target('[data-give-code]'));
     else if (target('[data-anon-id]')) makeAnonymous(target('[data-anon-id]'));
     else if (target('[data-score-day]')) changeScore(target('[data-score-day]'));
     else if (target('[data-appeal]')) answerAppeal(target('[data-appeal]'));

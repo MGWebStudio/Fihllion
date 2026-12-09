@@ -266,6 +266,7 @@ function render() {
         <p class="shop-note">Play on a phone and a computer? Put this name on both so they share Flakes and looks.</p>
         <button id="shopLink" class="btn btn-quiet" type="button">Get a code for the other device</button>
         <div id="shopLinkOut"></div>
+        <p class="shop-note">Lost your old name? <button id="shopSwitch" class="link-btn" type="button">Type a code</button></p>
       </section>`;
   }
   deps.openSheet('Shop', `${stageHTML()}${tabs}<div class="shop-body">${body}</div>`);
@@ -293,6 +294,7 @@ function render() {
     putOn({ ...S.status.look, [button.dataset.off]: undefined });
   }));
   document.getElementById('shopLink')?.addEventListener('click', makeCode);
+  document.getElementById('shopSwitch')?.addEventListener('click', () => { deps.audio.click(); openUseCode(); });
 }
 
 function openEarn() {
@@ -523,9 +525,15 @@ async function makeCode() {
   }
 }
 
-function openUseCode() {
-  deps.openSheet('Type the code', `<form id="codeForm" class="nick-form" novalidate>
-      <p class="nick-lead">On the device that has your name, open the Shop, go to <b>My stuff</b>, and tap <b>Get a code</b>.</p>
+// A code comes from the device that has the name (Get a code, above), or from the admin's dashboard
+// for a player whose browser forgot them. On a device with no name, the code's name goes on it and
+// `then` runs (the Shop by default). A device that already has a name switches to the code's name;
+// its old name stays on the server, just not on this device, and the game reloads as the new name.
+export function openUseCode({ then = null } = {}) {
+  const me = ranked.player();
+  deps.openSheet(me ? 'Switch names' : 'Type the code', `<form id="codeForm" class="nick-form" novalidate>
+      <p class="nick-lead">On the device that has your name, open the Shop, go to <b>My stuff</b>, and tap <b>Get a code</b>. Lost that device or name? Ask the person who runs Fihllion for a code.</p>
+      ${me ? `<p class="shop-note code-note">This device is <b>${deps.esc(me.name)}</b> now. A code switches it to the code’s name, with that name’s Flakes and looks. ${deps.esc(me.name)} stays saved, but not on this device.</p>` : ''}
       <label class="label" for="codeInput">Code</label>
       <div class="nick-row">
         <input id="codeInput" class="nick-input shop-code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" required>
@@ -544,15 +552,36 @@ function openUseCode() {
     try {
       const result = await ranked.useLink(input.value);
       if (!result.key) {
-        error.textContent = 'That code didn’t work. Codes last 10 minutes and work once. Get a new one.';
+        error.textContent = 'That code didn’t work. Check the letters. Each code works once, and a code from another device lasts 10 minutes.';
+        return;
+      }
+      if (me) {
+        switched(result.name);
         return;
       }
       deps.refreshTitle();
-      openShop();
+      if (then) then();
+      else openShop();
     } catch (problem) {
       console.error(problem);
       error.textContent = 'Couldn’t check the code. Check your connection.';
     }
+  });
+}
+
+// The switch worked. Everything on screen still belongs to the old name, so the game reloads once
+// this closes, however it's closed.
+function switched(name) {
+  deps.openSheet('Switched', `<div class="shop-intro">
+      <p class="shop-lead">This device is <b>${deps.esc(name)}</b> now.</p>
+      <button id="codeDone" class="btn btn-primary" type="button">Done</button>
+    </div>`);
+  const sheet = document.getElementById('sheetBody').closest('dialog');
+  sheet?.addEventListener('close', () => window.location.reload(), { once: true });
+  document.getElementById('codeDone').addEventListener('click', () => {
+    deps.audio.click();
+    if (sheet?.open) deps.closeSheet();
+    else window.location.reload();
   });
 }
 

@@ -1,0 +1,6 @@
+? Name a sport where you can get a penalty
+10: Football|American football, Soccer, Hockey|Ice hockey, Basketball, Rugby|Rugby union|Rugby league, Lacrosse
+30: Water polo, Field hockey, Golf, Baseball, Softball, Volleyball, Tennis, Wrestling, Boxing, MMA|UFC|Mixed martial arts, Handball, Polo, Gymnastics, Track and field|Track|Running, NASCAR|Car racing|Racing, Formula 1|F1, Fencing, Flag football, Rodeo
+60: Ultimate frisbee|Ultimate, Roller hockey|Inline hockey, Netball, Australian rules football|Aussie rules|AFL, Gaelic football, Hurling, Curling, Figure skating, Diving, Swimming, Cycling|Tour de France, Horse racing, Biathlon, Judo, Taekwondo, Karate, Dodgeball, Kickball, Paintball, Pickleball, Badminton, Table tennis|Ping pong, Squash, Archery, Sailing, Pool|Billiards|Snooker, Bowling, Show jumping|Equestrian, Barrel racing, Team roping, Quadball|Quidditch, Roller derby, Cricket, Speed skating, Short track speed skating|Short track
+85: Bandy, Ringette, Kabaddi, Sepak takraw, Korfball, Floorball, Shinty, Camogie, Underwater hockey, Modern pentathlon, Dressage, Rowing, Darts, Artistic swimming|Synchronized swimming
+100: Canoe slalom :: Paddlers race through gates hanging over whitewater. Touching a gate adds 2 seconds to your time, and missing one adds 50.

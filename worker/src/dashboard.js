@@ -25,6 +25,8 @@
 //                      a warning their game shows until they tap I understand, taking back those items and Flakes
 //                      with it; a quiet one only takes them back and keeps the reason as a note (warnPlayer)
 //   POST /admin/unwarn {"id": 7} -> {"name", "seen", "quiet"}: a warning undone, and what it took given back
+//   POST /admin/code   {"id": 12} -> {"name", "code", "expires"}: a code that puts this player on the device it's
+//                      typed into, for a player whose browser forgot them. It lasts RECOVER_MS and works once.
 //
 // The password is the secret ADMIN_KEY, which only the admin sets (README, "Dashboard"); with no
 // ADMIN_KEY the data stays locked. After MAX_TRIES wrong passwords in an hour, every try is turned
@@ -35,6 +37,7 @@ import { TIERS, PROMPTS_PER_DIVE } from '../../js/content.js';
 import { EPOCH, utcToday, loadCalendar, findPrompt, parseJSON, REFEREE_MODES, refereeMode } from './shared.js';
 import { anonName, decideName, decideAppeal, removeToday, STILL_BANNED, ON_BOARD, MESSAGE_MAX } from './ranked.js';
 import { sameKey } from './pc.js';
+import { makeLink, RECOVER_MS } from './shop.js';
 
 const MIN_PASSWORD = 12;
 const BAN_HOURS_MAX = 24 * 365;
@@ -54,7 +57,7 @@ export async function dashboard(request, env, url) {
   if (path === '/admin' && request.method === 'GET') return page();
   const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { ...PRIVATE, 'Content-Type': 'application/json' } });
   if (!['/admin/data', '/admin/anon', '/admin/name', '/admin/referee', '/admin/appeal', '/admin/ban', '/admin/unban',
-    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score', '/admin/thank', '/admin/warn', '/admin/unwarn'].includes(path)) {
+    '/admin/names', '/admin/player', '/admin/message', '/admin/pause', '/admin/score', '/admin/thank', '/admin/warn', '/admin/unwarn', '/admin/code'].includes(path)) {
     return new Response('Not found', { status: 404, headers: PRIVATE });
   }
 
@@ -117,6 +120,13 @@ export async function dashboard(request, env, url) {
     if (!Number.isInteger(data.id)) return json(400, { error: 'Wrong shape' });
     const result = await undoWarning(env, data.id);
     return json(result.error ? 400 : 200, result);
+  }
+  if (path === '/admin/code' && request.method === 'POST') {
+    const data = parseJSON(await request.text()) || {};
+    if (!Number.isInteger(data.id)) return json(400, { error: 'Wrong shape' });
+    const { found, error } = await findPlayer(env, { id: data.id });
+    if (error) return json(400, { error });
+    return json(200, { name: found.name, ...(await makeLink(env, found, RECOVER_MS)) });
   }
   if (path === '/admin/name' && request.method === 'POST') {
     const data = parseJSON(await request.text()) || {};

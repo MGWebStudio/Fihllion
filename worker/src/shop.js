@@ -8,6 +8,7 @@
 //   POST /ranked/endless  {"key"}                -> {"paid": 2, "left": 4, "flakes"}, for a finished Endless dive
 //   POST /ranked/card     {"id"}                 -> a player's card: name, look, badges and stats, never answers
 //   POST /ranked/link     {"key"}                -> {"code", "expires"}, to put this player on another device
+//                          (the dashboard gives a longer-lasting one to a player whose browser forgot them)
 //   POST /ranked/linked   {"code"}               -> {"name", "key"}, a new key for the same player on this device
 //   POST /ranked/gift     {"key", "id", "item"}  -> {"picked": "skin:galaxy"} or {"error": "gone"|"not-offered"|"owned"},
 //                          keeping one item from a gift the admin offered (/ranked/status has it as "gift")
@@ -28,6 +29,7 @@ const FOUNDERS = [3, 4, 1, 5, 6, 7, 8, 9, 10, 12];
 // The player whose feedback asked for a currency and rewards to unlock, which became the shop.
 const BRIGHT_IDEA = 40;
 const LINK_MS = 10 * 60 * 1000;
+export const RECOVER_MS = 24 * 60 * 60 * 1000; // a code from the dashboard, for a player whose browser forgot them
 const LINK_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 
 export const shopOpen = (env) => Date.now() >= (Date.parse(env.SHOP_FROM || '') || SHOP_OPENS);
@@ -270,16 +272,19 @@ export async function card(env, data) {
 // A player puts their account on a second device with a short code: the first device asks for one,
 // the second types it in and gets its own key for the same player. Flakes, looks and the name are
 // shared. One ranked Daily a day still means one, whichever device plays it.
+// The dashboard makes the same code for a player whose browser forgot them (/admin/code), lasting
+// RECOVER_MS, so the admin can pass it on at school. A device that already has a name can type one
+// too, and becomes this player; the other name stays, just no longer on that device.
 
-async function makeLink(env, player) {
+export async function makeLink(env, player, ms = LINK_MS) {
   const now = Date.now();
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   const code = [...bytes].map((b) => LINK_LETTERS[b % LINK_LETTERS.length]).join('');
   await env.DB.batch([
     env.DB.prepare('DELETE FROM links WHERE player = ?1 OR expires < ?2').bind(player.id, now),
-    env.DB.prepare('INSERT INTO links (code, player, expires) VALUES (?1, ?2, ?3)').bind(code, player.id, now + LINK_MS),
+    env.DB.prepare('INSERT INTO links (code, player, expires) VALUES (?1, ?2, ?3)').bind(code, player.id, now + ms),
   ]);
-  return { code, expires: now + LINK_MS };
+  return { code, expires: now + ms };
 }
 
 export async function useLink(env, data) {

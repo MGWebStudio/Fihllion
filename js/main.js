@@ -19,6 +19,7 @@ import { voiceSupported, listen, stopListening, isListening } from './voice.js';
 import { drawLogo, paintIcon, iconURL, goldfish } from './sprites.js';
 import {
   initShop, shopOpen, openShop, openCard, refreshShop, myLook, myFlakes, podiumFish, nameStyle, sayRunPay, payEndless, openGift, itemName,
+  openUseCode,
 } from './shop-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1512,6 +1513,11 @@ const nickFormHTML = (submitLabel, label = 'Your name') => `<form id="nickForm" 
 // Anonymous players show on the board as "anonymous" and a few numbers, like anonymous482.
 const anonButtonHTML = (label) => `<button id="nickAnon" class="btn btn-quiet nick-alt" type="button">${label}</button>`;
 
+// Under the name box on a device with no name: a player whose browser forgot them types a code from
+// the admin (or from their other device) and gets their old name back, instead of starting over.
+const codeLinkHTML = () => (shopOpen() ? '<p class="nick-hint nick-code">Had a name before? <button id="nickCode" class="link-btn" type="button">Type a code</button></p>' : '');
+const wireCodeLink = (then) => $('nickCode')?.addEventListener('click', () => { audio.click(); openUseCode({ then }); });
+
 // Saves the name from the form in the open sheet, or goes anonymous from its Go anonymous button,
 // then runs `done` with the server's reply. `save` makes a new player by default, or renames this one.
 function wireNickForm(done, save = ranked.join) {
@@ -1725,7 +1731,7 @@ function openDailyChoice(problem = '') {
       : 'The leaderboard uses real names now. Put in yours, or go anonymous, to play ranked.'}</p>
       <button id="choiceRename" class="btn btn-primary choice-btn" type="button">${forced ? 'Pick a new name' : 'Choose my name'}</button>`
     : me ? `<button id="choiceRanked" class="btn btn-primary choice-btn" type="button">Play ranked as ${esc(me.name)}</button>`
-    : nickFormHTML('Play ranked', 'Your name for the board') + anonButtonHTML('Play ranked anonymously');
+    : nickFormHTML('Play ranked', 'Your name for the board') + anonButtonHTML('Play ranked anonymously') + codeLinkHTML();
   openSheet('Today’s Daily', `
     <p class="choice-lead">Dive #${G.today}. How do you want to play it?</p>
     <section class="choice choice-ranked${paused ? ' is-off' : ''}" aria-labelledby="choiceRankedTitle">
@@ -1755,6 +1761,7 @@ function openDailyChoice(problem = '') {
   $('choiceRename')?.addEventListener('click', () => { audio.click(); openRename({ then: () => openDailyChoice() }); });
 
   wireNickForm(() => choose('ranked'));
+  wireCodeLink(() => openDailyChoice());
   if (problem && $('nickError')) $('nickError').textContent = problem;
   const section = el.sheet.querySelector('.choice-ranked');
   // The name may have been paused or asked to change since the game opened.
@@ -1985,16 +1992,19 @@ function openNickname({ then = null } = {}) {
     : 'Put in your name, then choose Ranked when you start a Daily. Everyone gets the same seven prompts, and the board fills up as people finish.'}</p>
     ${nickFormHTML('Save')}
     ${anonButtonHTML('Go anonymous')}
+    ${codeLinkHTML()}
     <ul class="how-steps nick-rules">
       ${ON_PHONE ? '' : '<li>The board shows names and scores, never answers.</li>'}
       <li>Your name${shopOpen() ? ' and Flakes live' : ' lives'} in this browser. Clearing its data loses ${shopOpen() ? 'them' : 'it'}.</li>
     </ul>`);
   $('nickInput').focus();
-  wireNickForm(() => {
+  const named = () => {
     closeSheet();
     if (G.phase === 'title') refreshTitle();
     then?.();
-  });
+  };
+  wireNickForm(named);
+  wireCodeLink(named);
 }
 
 // Modes ----------------------------------------------------------------------------------
