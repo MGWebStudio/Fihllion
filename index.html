@@ -125,6 +125,27 @@
 </dialog>
 
 <noscript><p class="boot-message">Fihllion needs JavaScript to run.</p></noscript>
+<script>
+  // When the game's code can't load or run (a file that didn't arrive, or a browser too old for it),
+  // say so and offer a reload instead of leaving "Filling the bowl…" up for good. Plain old
+  // JavaScript on purpose, so it works in the browsers that can't run the game.
+  (function () {
+    var waiting = 'Filling the bowl\u2026';
+    function stuck(text) {
+      var msg = document.getElementById('bootMessage');
+      if (!msg || document.body.getAttribute('data-screen') !== 'loading' || msg.textContent !== waiting) return;
+      msg.innerHTML = '<span></span><button class="btn" type="button">Reload</button>';
+      msg.firstChild.textContent = text;
+      msg.lastChild.onclick = function () { window.location.reload(); };
+    }
+    window.addEventListener('error', function (event) {
+      if (event.filename && event.filename.indexOf('/js/') !== -1) {
+        stuck('Fihllion couldn\u2019t start in this browser. Reload the page, and if it keeps happening, the browser may need an update.');
+      }
+    });
+    setTimeout(function () { stuck('This is taking a while. Reload the page to try again.'); }, 20000);
+  })();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

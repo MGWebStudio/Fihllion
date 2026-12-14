@@ -63,7 +63,7 @@ a { color: inherit; }
 #app button, #app input, #app a, #app details { pointer-events: auto; }
 
 .boot-message {
-  position: absolute; inset: 0; display: grid; place-items: center;
+  position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 14px;
   padding: 16px; text-align: center; color: var(--cream);
   font-family: var(--font-label); font-size: 13px;
 }

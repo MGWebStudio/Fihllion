@@ -2560,7 +2560,7 @@ function fitTitleLogo() {
   world.setTitleText(boxes);
 }
 
-async function boot() {
+async function start() {
   syncViewport();
   const theme = activeTheme(currentDate());
   world = new World($('world'), { theme });
@@ -2613,6 +2613,7 @@ async function boot() {
   }
   G.phase = 'title';
   setScreen('title');
+  try { sessionStorage.removeItem(REPAIRED); } catch { /* nothing was marked */ }
   // The name question (real name or anonymous) is asked every time until it's answered. A name the
   // admin offered a change, or requires one, is asked too; an offer asks once a day.
   // Otherwise a gift from the admin to pick from (shop-ui.js), until they pick; then the note in
@@ -2647,4 +2648,31 @@ async function boot() {
   if (IS_LOCAL) window.fihllion = { world, G, content, store };
 }
 
-boot();
+// Anything that threw during start-up used to leave "Filling the bowl…" up for good. Saved data the
+// game can't read is the usual cause, so the first failure clears what can be rebuilt (store.repair
+// keeps the name and past dives) and reloads once. If it fails again, it says so and offers a reload.
+// The mark lives in sessionStorage, and without one there's no reload, so it can't loop.
+const REPAIRED = 'fihllion.repaired';
+
+function bootFailed(error) {
+  console.error(error);
+  if (document.body.dataset.screen !== 'loading') return;
+  let marked = false;
+  try {
+    if (sessionStorage.getItem(REPAIRED) !== '1') {
+      sessionStorage.setItem(REPAIRED, '1');
+      marked = sessionStorage.getItem(REPAIRED) === '1';
+    }
+  } catch { /* no session storage */ }
+  if (marked) {
+    store.repair();
+    window.location.reload();
+    return;
+  }
+  el.bootMessage.classList.remove('is-notice');
+  el.bootMessage.hidden = false;
+  el.bootMessage.innerHTML = '<span>Fihllion couldn’t start. Reload the page to try again.</span><button id="bootReload" class="btn" type="button">Reload</button>';
+  document.getElementById('bootReload').addEventListener('click', () => window.location.reload());
+}
+
+start().catch(bootFailed);

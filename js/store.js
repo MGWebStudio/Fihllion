@@ -35,3 +35,25 @@ export function keysWith(prefix) {
   } catch { /* memory keys only */ }
   return [...found];
 }
+
+// Clears saved data the game can rebuild or do without: what's been seen, the look and Flakes
+// (the server sends those again), the Endless queue and the like. It keeps the ranked name and
+// key, and past dives that still read properly. main.js calls it when start-up fails, since saved
+// data the game can't read is the usual cause.
+export function repair() {
+  const keep = (name, value) => {
+    if (!value || typeof value !== 'object') return false;
+    if (name === 'ranked.player') return typeof value.name === 'string' && typeof value.key === 'string';
+    if (name.startsWith('daily.')) return Array.isArray(value.rounds) && value.rounds.every((round) => round && typeof round === 'object');
+    return false;
+  };
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(PREFIX)) continue;
+      let value = null;
+      try { value = JSON.parse(localStorage.getItem(key)); } catch { /* unreadable, so it goes */ }
+      if (!keep(key.slice(PREFIX.length), value)) localStorage.removeItem(key);
+    }
+  } catch { /* storage is blocked, so only the memory copy was in use */ }
+  memory.clear();
+}
